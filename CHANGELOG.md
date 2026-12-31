@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 — en desarrollo
+- Actualizaciones Linux diferenciales por archivo: manifiesto Ed25519 v2 firmado, tamaño/SHA-256 por componente, reutilización verificada, descarga solo de archivos distintos, staging privado y swap/rollback atómico sin sustituir datos ni helper.
+- AppImage diferencial por bloques de 1 MiB identificados por contenido. Verifica base, bloques y SHA-256 final; conserva la imagen original y nunca ejecuta ni reemplaza automáticamente el binario.
+- Ajustes muestra bytes previstos, reutilización y componentes o bloques faltantes; cualquier descarga completa necesita consentimiento adicional. Sin delta firmado/clave confiable se ofrece alternativa manual, no se baja el paquete completo en silencio.
+- Herramienta mantenedor para preparar assets diferenciales firmados después de verificar los paquetes nativos; no publica ni crea claves de producción. Windows NSIS permanece manual.
+
 ## 0.6.0 — en desarrollo
 - Animación de apertura sincronizada con el primer render del panel (o su error explícito); permanece al menos 1,5 s desde que se pinta, sin apagarse durante la espera del colector, y se puede omitir o reducir.
 - Integración nativa Linux con Waybar: comando `wiregauge waybar`, una sola línea JSON por consulta y tooltip con velocidad, interfaz, túneles y consumo diario observado.

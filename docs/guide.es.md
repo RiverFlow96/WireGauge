@@ -98,6 +98,13 @@ salvo que el usuario decida expresamente eliminar la carpeta de datos.
 
 ## Actualización de releases
 
+**Candidato 0.7.0:** el nuevo botón calcula y descarga solo archivos o bloques
+modificados cuando el release dispone de assets diferenciales firmados y una
+clave pública independiente. Consulta [Actualizaciones diferenciales](differential-updates.md)
+para el protocolo, bootstrap, confirmación explícita de descarga completa y
+publicación segura. Las instrucciones siguientes incluyen la compatibilidad
+con el ZIP completo legado.
+
 Ajustes → Actualizaciones consulta manualmente el canal estable de GitHub.
 
 Si tienes la **0.4.0**, el actualizador legado busca exclusivamente un paquete
