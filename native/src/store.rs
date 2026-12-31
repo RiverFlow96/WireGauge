@@ -135,7 +135,12 @@ impl Store{
 CREATE TABLE IF NOT EXISTS traffic (day TEXT, iface TEXT, rx INTEGER NOT NULL, tx INTEGER NOT NULL, PRIMARY KEY(day,iface));
 CREATE TABLE IF NOT EXISTS minute (ts INTEGER, iface TEXT, rx INTEGER NOT NULL, tx INTEGER NOT NULL, PRIMARY KEY(ts,iface));
 CREATE TABLE IF NOT EXISTS apps (day TEXT, iface TEXT, app TEXT, rx INTEGER NOT NULL, tx INTEGER NOT NULL, PRIMARY KEY(day,iface,app));
-CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);").map_err(err)?;
+CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Read queries are always scoped to an adapter, while the original primary keys
+-- lead with time to support retention. Keep both access paths.
+CREATE INDEX IF NOT EXISTS wg_traffic_iface_day ON traffic(iface,day);
+CREATE INDEX IF NOT EXISTS wg_minute_iface_ts ON minute(iface,ts);
+CREATE INDEX IF NOT EXISTS wg_apps_iface_day ON apps(iface,day);").map_err(err)?;
         db.create_scalar_function("application_label",1,FunctionFlags::SQLITE_DETERMINISTIC,|ctx|Ok(application_label(&ctx.get::<String>(0)?))).map_err(err)?;
         Ok(Self{db})
     }
@@ -256,6 +261,19 @@ fn csv_cell(s:&str)->String{
         let h=s.history("eth0",3,w).unwrap();assert_eq!(h[0]["observed"],false);assert_eq!(h[2]["observed"],true);
         let m=s.minutes("eth0",1,w).unwrap();assert_eq!(m.as_array().unwrap().len(),60);assert_eq!(m[59]["rx"],300);
         assert!(s.traffic_csv("eth0",1,w).unwrap().contains("2026-12-31,eth0,300,60,True"));
+    }
+    #[test] fn adapter_indexes_match_hot_read_queries(){
+        let s=Store::in_memory().unwrap();
+        for (sql,name) in [
+            ("EXPLAIN QUERY PLAN SELECT day,rx,tx FROM traffic WHERE iface='eth0' AND day>='2026-01-01' AND day<='2026-12-31' ORDER BY day","wg_traffic_iface_day"),
+            ("EXPLAIN QUERY PLAN SELECT ts,rx,tx FROM minute WHERE iface='eth0' AND ts>=100 AND ts<=200","wg_minute_iface_ts"),
+            ("EXPLAIN QUERY PLAN SELECT application_label(app),SUM(rx),SUM(tx) FROM apps WHERE iface='eth0' AND day<='2026-12-31' GROUP BY application_label(app)","wg_apps_iface_day"),
+        ]{
+            let mut stmt=s.db.prepare(sql).unwrap();
+            let details=stmt.query_map([],|r|r.get::<_,String>(3)).unwrap().collect::<std::result::Result<Vec<_>,_>>().unwrap().join("\n");
+            assert!(details.contains(name),"{sql}: {details}");
+            assert!(details.contains("SEARCH"),"{details}");
+        }
     }
     #[test] fn old_process_labels_private(){
         let mut s=Store::in_memory().unwrap();let w=wall();
