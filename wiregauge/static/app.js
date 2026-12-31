@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const put=(id,v)=>{$(id).textContent=v};
 const show=(id,yes)=>$(id).classList.toggle("hidden",!yes);
 const svgNS="http://www.w3.org/2000/svg";
+let startupSettled=()=>{};
 let state=null,currentView="dashboard",appRows=[],socketRows=[],daysRows=[],settingsLoaded=false,refreshing=false,lastIface="",appQuery=0,historyQuery=0,liveRange=120,lastPreferredRange=null,graphPaused=false,pausedSeries=null;
 const views={dashboard:"Vista general",applications:"Aplicaciones",interfaces:"Interfaces",connections:"Conexiones",history:"Historial","vpn-page":"VPN",settings:"Ajustes"};
 const nf=new Intl.NumberFormat("es-ES",{maximumFractionDigits:2});
@@ -11,7 +12,7 @@ function speed(n){n=Math.max(0,Number(n)||0);const bits=(state?.config.units||"b
 const total=r=>(r?.rx||0)+(r?.tx||0);
 function element(tag,className,text){const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e}
 function svg(tag,attrs){const e=document.createElementNS(svgNS,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,String(v)));return e}
-async function request(route,body){const options=body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)};const r=await fetch(route,options);if(!r.ok){let problem;try{problem=await r.json()}catch{}throw new Error(problem?.error||"HTTP "+r.status)}const d=await r.json();if(d?.error&&route==="api/config")throw new Error(d.error);return d}
+async function request(route,body,signal){const options=body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)};if(signal)options.signal=signal;const r=await fetch(route,options);if(!r.ok){let problem;try{problem=await r.json()}catch{}throw new Error(problem?.error||"HTTP "+r.status)}const d=await r.json();if(d?.error&&route==="api/config")throw new Error(d.error);return d}
 function toast(s){put("toast",s);show("toast",true);clearTimeout(toast.timer);toast.timer=setTimeout(()=>show("toast",false),3500)}
 function setView(v){if(!views[v])return;currentView=v;document.querySelectorAll(".view").forEach(e=>e.classList.toggle("selected",e.id===v));document.querySelectorAll(".nav").forEach(e=>{e.classList.toggle("active",e.dataset.view===v);e.setAttribute("aria-current",e.dataset.view===v?"page":"false")});put("crumb",views[v]);if(v==="connections")loadConnections();if(v==="history")loadHistory();if(v==="applications")loadApps();if(v==="settings"){syncSettings();updateStatus()}if(v==="vpn-page")loadVpn();window.scrollTo(0,0)}
 document.querySelectorAll("[data-view],[data-jump]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view||b.dataset.jump)));
@@ -48,7 +49,7 @@ if(currentView==="history"&&$("history-days").value==="30"){daysRows=state.histo
 if(!settingsLoaded&&currentView==="settings")syncSettings();
 }
 function renderGeo(){const d=state.geo||{};put("public-ip",d.ip||"Sin consultar");put("country",d.error||([d.country,d.city].filter(Boolean).join(" · ")||"País no identificado"));put("isp",d.isp||"—");if(d.checked&&!d.error)put("country",[d.country,d.city," · "+new Date(d.checked*1000).toLocaleTimeString("es-ES")].filter(Boolean).join(" "))}
-async function poll(){if(refreshing)return;refreshing=true;try{const fresh=await request("api/state");state=fresh;const key=fresh.selected+"|"+fresh.app_interface;const changed=lastIface!==key;lastIface=key;renderState();if(changed){if(graphPaused){graphPaused=false;pausedSeries=null;$("pause").textContent="Pausar gráfica";$("pause").setAttribute("aria-pressed","false")}if(currentView==="applications")loadApps();if(currentView==="history")loadHistory();}}catch(e){put("health","Servicio no disponible");$("health").classList.add("offline");put("banner","No se puede leer el colector local. Los últimos datos siguen visibles.");show("banner",true)}finally{refreshing=false}}
+async function poll(){if(refreshing)return;refreshing=true;const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),6000);try{const fresh=await request("api/state",undefined,abort.signal);state=fresh;const key=fresh.selected+"|"+fresh.app_interface;const changed=lastIface!==key;lastIface=key;renderState();if(changed){if(graphPaused){graphPaused=false;pausedSeries=null;$("pause").textContent="Pausar gráfica";$("pause").setAttribute("aria-pressed","false")}if(currentView==="applications")loadApps();if(currentView==="history")loadHistory();}}catch(e){put("health","Servicio no disponible");$("health").classList.add("offline");put("banner","No se puede leer el colector local. Los últimos datos siguen visibles.");show("banner",true)}finally{clearTimeout(timeout);refreshing=false;startupSettled()}}
 function cell(tr,txt){const td=element("td","",txt);td.title=String(txt);tr.append(td)}
 function emptyTable(body,cols,text){const row=element("tr"),td=element("td","empty",text);td.colSpan=cols;row.append(td);body.append(row)}
 function renderAppTable(){const tbody=$("apps-body");tbody.replaceChildren();const needle=$("app-search").value.toLowerCase();const live=new Map((state?.capture?.live||[]).map(a=>[a.app,a]));const rows=appRows.filter(a=>a.app.toLowerCase().includes(needle));if(!rows.length){emptyTable(tbody,6,state?.capabilities?.platform==="windows"?"Windows: atribución de bytes por proceso no disponible.":needle?"Sin resultados":"No hay datos de aplicaciones en este periodo.");return}
@@ -212,33 +213,61 @@ async function updateAction(stage){
 }
 $("copy-installer").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("update-installer-url").textContent);toast("Enlace copiado.")}catch{toast("Copia el enlace manualmente.")}});
 $("update-check").addEventListener("click",()=>updateAction(false));$("update-stage").addEventListener("click",()=>updateAction(true));
-// One opening signature. Measurements begin immediately; any interaction skips it.
-const startupRadar=$("startup-radar"),rootPrefs=document.documentElement.dataset;
-if(startupRadar){
+// The opening signature remains until a dashboard render (or its explicit
+// error state) and the minimum visibly painted duration have both completed.
+function createStartupGate(startupRadar,rootPrefs){
+    if(!startupRadar)return ()=>{};
     const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
-    let flightTimer,cleanupTimer,finished=false;
+    const skipEvents=["pointerdown","keydown","wheel"];
+    const minimum=1500,fadeDuration=560;
+    let readyTimer,cleanupTimer,finished=false,exiting=false,settled=false,paintedAt=null,paintGeneration=0;
+    const visible=()=>document.visibilityState!=="hidden";
     function finishStartup(){
-        if(finished)return;finished=true;clearTimeout(flightTimer);clearTimeout(cleanupTimer);
-        startupRadar.remove();
-        for(const event of ["pointerdown","keydown","wheel","focusin","resize"])window.removeEventListener(event,finishStartup,true);
+        if(finished)return;finished=true;paintGeneration++;
+        clearTimeout(readyTimer);clearTimeout(cleanupTimer);startupRadar.remove();
+        for(const event of skipEvents)window.removeEventListener(event,finishStartup,true);
         reduceMotion.removeEventListener?.("change",finishStartup);
+        document.removeEventListener("visibilitychange",visibilityChanged);
     }
     function flyToBrand(){
         const logo=startupRadar.querySelector(".startup-logo"),brand=document.querySelector(".brand img");
         if(finished||!logo||!brand||!logo.animate)return;
         const a=logo.getBoundingClientRect(),b=brand.getBoundingClientRect();
-        // The real target varies with compact layout and mobile viewport. No inline CSS.
         if(!a.width||!b.width||b.right<0||b.bottom<0||b.top>innerHeight)return;
         const x=b.x+b.width/2-a.x-a.width/2,y=b.y+b.height/2-a.y-a.height/2,scale=b.width/a.width;
         logo.animate([{transform:"translate(0,0) scale(1)"},{transform:`translate(${x}px,${y}px) scale(${scale})`}],
-            {duration:460,easing:"cubic-bezier(.45,0,.22,1)",fill:"forwards"});
+            {duration:fadeDuration,easing:"cubic-bezier(.45,0,.22,1)",fill:"forwards"});
     }
-    if(rootPrefs.startup!=="on"||rootPrefs.motion==="reduce"||reduceMotion.matches)finishStartup();
-    else{
-        for(const event of ["pointerdown","keydown","wheel","focusin","resize"])window.addEventListener(event,finishStartup,{capture:true,once:true});
-        reduceMotion.addEventListener?.("change",finishStartup,{once:true});
-        startupRadar.addEventListener("animationend",e=>{if(e.target===startupRadar)finishStartup()});
-        flightTimer=setTimeout(flyToBrand,780);cleanupTimer=setTimeout(finishStartup,1450);
+    function tryExit(){
+        clearTimeout(readyTimer);
+        if(finished||exiting||!settled||paintedAt===null||!visible())return;
+        const remaining=minimum-(performance.now()-paintedAt);
+        if(remaining>0){readyTimer=setTimeout(tryExit,remaining);return}
+        exiting=true;flyToBrand();startupRadar.classList.add("startup-exiting");
+        // Fallback only after an actual exit has begun, never to hide a loading screen.
+        cleanupTimer=setTimeout(finishStartup,fadeDuration+200);
     }
+    function armPaint(){
+        if(finished||exiting||!visible())return;
+        const generation=++paintGeneration;
+        // Two frames ensure the splash was painted, including WebViews which
+        // initialize while hidden or resize during their first presentation.
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            if(finished||exiting||generation!==paintGeneration||!visible())return;
+            paintedAt=performance.now();tryExit();
+        }));
+    }
+    function visibilityChanged(){
+        if(!visible()){paintGeneration++;paintedAt=null;clearTimeout(readyTimer)}
+        else if(!exiting){armPaint()}
+    }
+    if(rootPrefs.startup!=="on"||rootPrefs.motion==="reduce"||reduceMotion.matches){finishStartup();return ()=>{}}
+    for(const event of skipEvents)window.addEventListener(event,finishStartup,{capture:true,once:true});
+    reduceMotion.addEventListener?.("change",finishStartup,{once:true});
+    document.addEventListener("visibilitychange",visibilityChanged);
+    startupRadar.addEventListener("animationend",e=>{if(exiting&&e.target===startupRadar)finishStartup()});
+    armPaint();
+    return ()=>{settled=true;if(rootPrefs.motion==="reduce"){finishStartup();return}tryExit()};
 }
+startupSettled=createStartupGate($("startup-radar"),document.documentElement.dataset);
 poll();setInterval(poll,1500);

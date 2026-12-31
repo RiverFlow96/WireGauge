@@ -101,22 +101,23 @@ body{font-family:"IBM Plex Sans","Noto Sans",ui-sans-serif,system-ui,sans-serif;
 #startup-radar{display:none;position:fixed;inset:0;z-index:90;place-items:center;
     pointer-events:none;overflow:hidden;background:var(--bg);color:var(--accent)}
 :root[data-startup="on"]:not([data-motion="reduce"]) #startup-radar{
-    display:grid;animation:startup-curtain 1.35s ease both}
+    display:grid}
+:root[data-startup="on"] #startup-radar.startup-exiting{animation:startup-curtain .56s ease both}
 .startup-signature{display:flex;flex-direction:column;align-items:center;gap:17px;max-width:100%;padding:20px;text-align:center}
 .startup-device{position:relative;width:clamp(96px,28vw,144px);aspect-ratio:1;display:grid;place-items:center;flex:none;will-change:transform}
-.startup-orbit{position:absolute;inset:0;width:100%;height:100%;stroke:currentColor;animation:startup-orbit .92s ease both}
+.startup-orbit{position:absolute;inset:0;width:100%;height:100%;stroke:currentColor;animation:startup-orbit 1.15s ease both}
 .startup-ring{stroke-width:.65;opacity:.25}.startup-ring.inner{stroke-dasharray:1 5;opacity:.36}
-.startup-trace{stroke-width:1.7;stroke-linecap:round;stroke-dasharray:1;animation:startup-draw .66s cubic-bezier(.22,.65,.32,1) both}
+.startup-trace{stroke-width:1.7;stroke-linecap:round;stroke-dasharray:1;animation:startup-draw .96s cubic-bezier(.22,.65,.32,1) both}
 .startup-ticks{stroke-width:1;opacity:.7}
-.startup-logo{width:66.666%;height:auto;display:block;animation:startup-icon .44s cubic-bezier(.2,.8,.2,1) both}
-.startup-wordmark{display:grid;gap:7px;justify-items:center;overflow:hidden;animation:startup-title 1.35s ease both}
+.startup-logo{width:66.666%;height:auto;display:block;animation:startup-icon .66s cubic-bezier(.2,.8,.2,1) both}
+.startup-wordmark{display:grid;gap:7px;justify-items:center;overflow:hidden;animation:startup-title .95s ease both}
 .startup-wordmark strong{font-size:clamp(29px,7vw,46px);line-height:1.1;font-weight:760;letter-spacing:-1.7px;color:var(--text)}
 .startup-wordmark span{font:600 11px var(--mono);letter-spacing:2.8px;color:var(--muted)}
-@keyframes startup-curtain{0%,61%{opacity:1}100%{opacity:0;visibility:hidden}}
+@keyframes startup-curtain{from{opacity:1}to{opacity:0;visibility:hidden}}
 @keyframes startup-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-@keyframes startup-orbit{0%{opacity:0;transform:rotate(-50deg) scale(.92)}25%,72%{opacity:1}100%{opacity:0;transform:rotate(0deg) scale(1.04)}}
+@keyframes startup-orbit{0%{opacity:0;transform:rotate(-50deg) scale(.92)}30%,76%{opacity:1}100%{opacity:.7;transform:rotate(0deg) scale(1)}}
 @keyframes startup-icon{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
-@keyframes startup-title{0%,12%{opacity:0;transform:translateY(10px)}37%,60%{opacity:1;transform:translateY(0)}90%,100%{opacity:0;transform:translateY(-4px)}}
+@keyframes startup-title{0%,12%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}
 :root[data-motion="reduce"] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){#startup-radar{display:none!important;animation:none!important}}
 .setting input[type="checkbox"]{width:20px;min-height:20px;height:20px;accent-color:var(--accent);cursor:pointer;margin:10px}

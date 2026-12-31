@@ -110,6 +110,8 @@ jobs:
           node tests/personalization_check.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/update_discovery_check.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/startup_gate_check.js
       - name: Atomic source installer and legacy migration tests (Linux)
         if: matrix.platform == 'linux'
         shell: bash

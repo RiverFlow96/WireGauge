@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.6.0 — en desarrollo
+- Animación de apertura sincronizada con el primer render del panel (o su error explícito); permanece al menos 1,5 s desde que se pinta, sin apagarse durante la espera del colector, y se puede omitir o reducir.
 - Integración nativa Linux con Waybar: comando `wiregauge waybar`, una sola línea JSON por consulta y tooltip con velocidad, interfaz, túneles y consumo diario observado.
 - Reutiliza el colector activo mediante una consulta privada y acotada; sin colector, mide dos snapshots del kernel sin abrir la aplicación, escribir SQLite o arrancar otro servicio. Datos desconocidos aparecen como tales.
 - Tema Radar de WireGauge en el módulo: superficie grafito, detalle lima, tipografía monoespaciada y bordes de estado/VPN, sin modificar el tema global. Configuración JSONC y CSS separadas para Hyprland/Waybar, sin editar la instalación o configuración del usuario. Sin dependencias nuevas, sin elevación, sin consultas externas ni consumo IA.

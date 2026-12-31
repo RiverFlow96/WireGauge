@@ -149,15 +149,15 @@ def main():
                             from PIL import Image
                             from io import BytesIO
                             frames=[];durations=[];started=time.monotonic();last=started
-                            while time.monotonic()-started<1.8:
+                            while time.monotonic()-started<2.4:
                                 frames.append(Image.open(BytesIO(launch.screenshot())).convert("RGB"));now=time.monotonic()
                                 durations.append(max(40,round((now-last)*1000)));last=now
                                 time.sleep(.045)
-                            expect(signature).to_have_count(0,timeout=1800)
+                            expect(signature).to_have_count(0,timeout=3000)
                             launch.wait_for_timeout(350)
                             frames.append(Image.open(BytesIO(launch.screenshot())).convert("RGB"));durations.append(1800)
                             frames[0].save(recording,save_all=True,append_images=frames[1:],duration=durations,loop=0,disposal=2,optimize=True)
-                        expect(signature).to_have_count(0,timeout=1800)
+                        expect(signature).to_have_count(0,timeout=3000)
                         expect(launch.locator("#active-iface")).not_to_have_text("—")
                         launch.close()
                     # Wordmark is measured using text range bounds, not only container size.
@@ -186,16 +186,30 @@ def main():
                         brand_page.close()
                     print("Native brand: full text bounds in expanded desktop/mobile, intentional icon-only rail: 24 viewport/theme cases PASS")
                     post("api/config",{"theme":"light","motion":"system","startup_animation":True})
-                    # The overlay cannot delay pointer or keyboard interactions, or persist after resize.
-                    for event in ("click","keyboard","resize"):
+                    # Genuine input skips the overlay; native initial resize does not.
+                    for event in ("click","keyboard"):
                         launch=browser.new_page(viewport={"width":1152,"height":720});launch.goto(url,wait_until="domcontentloaded")
                         expect(launch.locator("#startup-radar")).to_be_visible(timeout=800)
                         if event=="click":
                             launch.get_by_role("button",name="Ajustes",exact=True).click()
                             expect(launch.locator("#settings")).to_be_visible()
-                        elif event=="keyboard":launch.keyboard.press("Tab")
-                        else:launch.set_viewport_size({"width":390,"height":700})
+                        else:launch.keyboard.press("Tab")
                         expect(launch.locator("#startup-radar")).to_have_count(0,timeout=300);launch.close()
+                    # Hold the first real /api/state response. A delayed dashboard
+                    # must wait, while a compositor-driven resize cannot skip it.
+                    delayed=browser.new_page(viewport={"width":1152,"height":720},reduced_motion="no-preference")
+                    pending=[]
+                    delayed.route("**/api/state",lambda route:pending.append(route))
+                    delayed.goto(url,wait_until="domcontentloaded")
+                    delayed.set_viewport_size({"width":1120,"height":700})
+                    delayed.wait_for_timeout(2100)
+                    assert pending,"initial state request expected"
+                    expect(delayed.locator("#startup-radar")).to_be_visible()
+                    delayed.unroute("**/api/state")
+                    pending[0].continue_()
+                    expect(delayed.locator("#startup-radar")).to_have_count(0,timeout=3000)
+                    expect(delayed.locator("#active-iface")).not_to_have_text("—")
+                    delayed.close()
                     # Both preference paths prevent even the first visible frame.
                     for startup,motion,system in ((False,"system","no-preference"),(True,"reduce","no-preference"),(True,"system","reduce")):
                         post("api/config",{"startup_animation":startup,"motion":motion})
@@ -203,7 +217,7 @@ def main():
                         expect(launch.locator("#startup-radar")).to_have_count(0,timeout=500);launch.close()
                     post("api/config",{"startup_animation":False,"motion":"reduce","theme":"dark","accent":"iris"})
                     assert not errors,errors
-                    print("Native startup: light/dark, desktop/mobile, motion/disabled, click/keyboard/resize, real logo, no JS/CSP errors: PASS")
+                    print("Native startup: light/dark, desktop/mobile, motion/disabled, click/keyboard, real logo, no JS/CSP errors: PASS")
                     browser.close()
                 print("Native backend browser: seven views, map, persistent settings, responsive; zero JS exceptions: PASS")
         finally:
