@@ -53,7 +53,7 @@ siguiente dentro del objeto de configuración de la barra en
     "exec": "\"$HOME/.local/bin/wiregauge\" waybar",
     "return-type": "json",
     "interval": 2,
-    "format": "{}",
+    "format": "<span foreground=\"#adf169\" weight=\"bold\">◎</span>  {text}",
     "tooltip": true,
     "escape": true,
     "exec-on-event": false
@@ -65,8 +65,14 @@ independiente. Usa un intervalo de 2 segundos o superior. Es un comando
 one-shot, no un proceso continuo: no uses `restart-interval` para este módulo.
 El [JSONC de ejemplo](../packaging/waybar/config.jsonc) contiene lo mismo.
 
-Opcional: incorpora el [CSS](../packaging/waybar/style.css) a tu estilo actual
-para diferenciar el estado normal, parcial, sin conexión y túnel detectado.
+Incorpora el [CSS](../packaging/waybar/style.css) a tu estilo actual para
+obtener la misma identidad **Radar** que la app: grafito verdoso, tipografía
+monoespaciada, detalle lima (la marca) y borde de estado lima/ámbar/gris.
+El borde inferior cian indica túnel detectado sin ocultar un estado parcial.
+El símbolo de radar es texto estático, sin necesidad de iconos o fuentes externas.
+El tooltip mantiene la estética general de tu Waybar; no cambiamos globalmente
+ningún otro módulo. Si prefieres que el módulo herede todos los colores de tu
+tema, omite el CSS y emplea `"format": "{text}"`.
 Vuelve a cargar Waybar mediante el método que ya utilices en Hyprland. No es
 necesario cambiar tu `hyprland.conf`.
 

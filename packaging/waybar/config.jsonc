@@ -5,7 +5,7 @@
         "exec": "\"$HOME/.local/bin/wiregauge\" waybar",
         "return-type": "json",
         "interval": 2,
-        "format": "{}",
+        "format": "<span foreground=\"#adf169\" weight=\"bold\">◎</span>  {text}",
         "tooltip": true,
         "escape": true,
         "exec-on-event": false

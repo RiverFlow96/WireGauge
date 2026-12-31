@@ -1,19 +1,29 @@
-/* Optional styling; add to your existing Waybar CSS, not a replacement. */
+/* WireGauge's Radar theme, scoped to the custom module only.
+ * Same final app tokens as wiregauge/static/style.css; no global bar or
+ * tooltip theme changes, external fonts, image paths or CSS variables. */
 #custom-wiregauge {
-    margin: 0 4px;
-    padding: 0 9px;
-    border-radius: 7px;
-    background: rgba(108, 145, 160, 0.12);
+    margin: 2px 4px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background-color: #1a211d;
+    color: #edf2eb;
+    border: 1px solid #354039;
+    border-left: 3px solid #a0afa3;
+    font-family: "IBM Plex Mono", "Cascadia Code", "JetBrains Mono", monospace;
+    font-size: 12px;
+    font-weight: 600;
 }
 #custom-wiregauge.online {
-    border-bottom: 2px solid #55c5a8;
+    border-left-color: #adf169;
 }
 #custom-wiregauge.partial {
-    border-bottom: 2px solid #eeb55b;
+    border-left-color: #ffc17e;
 }
 #custom-wiregauge.offline {
-    opacity: 0.68;
+    background-color: #171e19;
+    color: #a0afa3;
 }
 #custom-wiregauge.vpn {
-    border-bottom-color: #8ca8f2;
+    /* Separate from the left-hand measurement state; partial+VPN stays amber. */
+    border-bottom-color: #82cbdc;
 }
