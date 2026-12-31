@@ -4,6 +4,7 @@ Uses an isolated data directory. No actual VPN connection, IP lookup, ping or pr
 from __future__ import annotations
 import json,os,queue,socket,sqlite3,subprocess,sys,tempfile,threading,time
 from pathlib import Path
+from contextlib import closing
 from urllib import request,error
 from urllib.parse import urlsplit
 
@@ -21,7 +22,7 @@ def main():
         data=base/"WireGauge/data" if os.name=="nt" else base/"flownet"
         data.mkdir(parents=True)
         db=data/"traffic.sqlite3"
-        with sqlite3.connect(db) as sql:
+        with closing(sqlite3.connect(db)) as sql, sql:
             # Exact original schema, so a schema-incompatible migration cannot pass.
             sql.executescript("""CREATE TABLE traffic (day TEXT, iface TEXT, rx INTEGER NOT NULL, tx INTEGER NOT NULL, PRIMARY KEY(day,iface));
             CREATE TABLE minute (ts INTEGER, iface TEXT, rx INTEGER NOT NULL, tx INTEGER NOT NULL, PRIMARY KEY(ts,iface));
@@ -31,7 +32,8 @@ def main():
             INSERT INTO traffic VALUES ('2099-01-01','legacy-sentinel',123,456);""")
         process=subprocess.Popen([str(binary),"--parent"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         logged=queue.Queue()
-        threading.Thread(target=lambda:logged.put(process.stdout.readline().strip()),daemon=True).start()
+        reader=threading.Thread(target=lambda:logged.put(process.stdout.readline().strip()),daemon=True)
+        reader.start()
         try:
             url=logged.get(timeout=25);parsed=urlsplit(url)
             assert parsed.hostname=="127.0.0.1" and parsed.port and len(parsed.path.split("/")[1])>=32
@@ -204,16 +206,24 @@ def main():
                     print("Native startup: light/dark, desktop/mobile, motion/disabled, click/keyboard/resize, real logo, no JS/CSP errors: PASS")
                     browser.close()
                 print("Native backend browser: seven views, map, persistent settings, responsive; zero JS exceptions: PASS")
-            print("Native backend smoke: private session, real adapter counters, API/CSV/map, legacy DB, settings, lock, security: PASS")
         finally:
             process.stdin.close()
-            try:code=process.wait(timeout=10)
-            except subprocess.TimeoutExpired:process.kill();process.wait();raise
-            assert code==0,process.stderr.read()
+            try:
+                try:code=process.wait(timeout=10)
+                except subprocess.TimeoutExpired:process.kill();process.wait();raise
+                assert code==0,"Backend did not exit cleanly"
+            finally:
+                reader.join(timeout=2)
+                process.stdout.close();process.stderr.close()
+                assert not reader.is_alive(),"Readiness reader did not exit"
         assert not (data/"session.json").exists()
-        with sqlite3.connect(db) as sql:
+        with closing(sqlite3.connect(db)) as sql, sql:
             assert sql.execute("SELECT rx,tx FROM traffic WHERE iface='legacy-sentinel'").fetchone()==(123,456)
             assert json.loads(sql.execute("SELECT value FROM config WHERE key='accent'").fetchone()[0])=="iris"
+        # On Windows an open SQLite handle also prevents this explicit rename.
+        # Check after both Python connections and the Rust process have closed.
+        moved=db.with_name("traffic-cleanup-probe.sqlite3")
+        db.rename(moved);moved.rename(db)
         if os.name!="nt":
             # Real filesystem rejection paths, isolated fixture only.
             sentinel=base/"keep-me";sentinel.write_text("do not change")
@@ -226,4 +236,7 @@ def main():
             assert failed.returncode!=0 and sentinel.read_text()=="do not change"
             session_file.unlink()
             print("Native backend security: non-followed lock/session symlinks, no target mutation: PASS")
+    # Only report success after the isolated directory and SQLite WAL are removed.
+    assert not base.exists(),"Temporary data directory was not cleaned up"
+    print("Native backend smoke: private session, real adapter counters, API/CSV/map, legacy DB, settings, lock, security and complete fixture cleanup: PASS")
 if __name__=="__main__":main()
