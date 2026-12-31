@@ -4,13 +4,17 @@ use fs2::FileExt;
 use serde_json::Value;
 use std::{env,fs::{self,File,OpenOptions},io::{self,Read,Write},net::{SocketAddr,TcpStream},path::{Path,PathBuf},process::{Command,Stdio},sync::{Arc,Mutex,atomic::Ordering},time::Duration};
 use wiregauge_collector::{monitor::Monitor,server::Api,store::Store};
-fn root()->Result<PathBuf,String>{
+fn data_directory()->Result<PathBuf,String>{
  #[cfg(target_os="windows")]
  let dir=PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("No se encontró LocalAppData")?).join("WireGauge/data");
  #[cfg(not(target_os="windows"))]
  let dir={let base=env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(||env::var_os("HOME").map(|p|PathBuf::from(p).join(".local/share"))).ok_or("No se encontró el directorio de usuario")?;
  ["wiregauge","vigia","flownet"].iter().map(|n|base.join(n)).find(|p|p.exists()).unwrap_or_else(||base.join("wiregauge"))};
  if !dir.is_absolute(){return Err("El directorio local debe ser absoluto.".into())}
+ Ok(dir)
+}
+fn root()->Result<PathBuf,String>{
+ let dir=data_directory()?;
  fs::create_dir_all(&dir).map_err(|_|"No se pudo abrir el directorio local")?;
  let st=fs::symlink_metadata(&dir).map_err(|_|"Directorio local inválido")?;
  if !st.is_dir()||st.file_type().is_symlink(){return Err("Directorio local inválido".into())}
@@ -66,15 +70,19 @@ fn parse_url(s:&str)->Option<(SocketAddr,String)>{
  let port=port.parse::<u16>().ok()?;if port==0{return None}
  Some((SocketAddr::from(([127,0,0,1],port)),token.into()))
 }
-fn session(dir:&Path)->Option<String>{
+fn session_target(dir:&Path)->Option<(String,SocketAddr,String)>{
  let path=dir.join("session.json");let meta=fs::symlink_metadata(&path).ok()?;
  if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>4096{return None}
  let mut options=OpenOptions::new();options.read(true);
- #[cfg(target_os="linux")]{use std::os::unix::fs::{OpenOptionsExt,MetadataExt};options.custom_flags(libc::O_NOFOLLOW);if meta.uid()!=unsafe{libc::geteuid()}||meta.mode()&0o077!=0||meta.nlink()!=1{return None}}
+ #[cfg(target_os="linux")]{use std::os::unix::fs::{OpenOptionsExt,MetadataExt};options.custom_flags(libc::O_NOFOLLOW|libc::O_NONBLOCK|libc::O_CLOEXEC);if meta.uid()!=unsafe{libc::geteuid()}||meta.mode()&0o077!=0||meta.nlink()!=1{return None}}
  let f=options.open(path).ok()?;
- #[cfg(target_os="linux")]{use std::os::unix::fs::MetadataExt;let opened=f.metadata().ok()?;if opened.dev()!=meta.dev()||opened.ino()!=meta.ino(){return None}}
+ #[cfg(target_os="linux")]{use std::os::unix::fs::MetadataExt;let opened=f.metadata().ok()?;if !opened.is_file()||opened.dev()!=meta.dev()||opened.ino()!=meta.ino()||opened.uid()!=unsafe{libc::geteuid()}||opened.mode()&0o077!=0||opened.nlink()!=1{return None}}
  let mut raw=Vec::new();f.take(4097).read_to_end(&mut raw).ok()?;if raw.len()>4096{return None}
  let d:Value=serde_json::from_slice(&raw).ok()?;let url=d["url"].as_str()?;let(addr,token)=parse_url(url)?;
+ Some((url.into(),addr,token))
+}
+fn session(dir:&Path)->Option<String>{
+ let(url,addr,token)=session_target(dir)?;
  let mut conn=TcpStream::connect_timeout(&addr,Duration::from_millis(750)).ok()?;conn.set_read_timeout(Some(Duration::from_millis(750))).ok()?;conn.set_write_timeout(Some(Duration::from_millis(750))).ok()?;
  write!(conn,"GET /{token}/api/health HTTP/1.0\r\nHost: {addr}\r\nConnection: close\r\n\r\n").ok()?;
  let mut response=String::new();conn.take(8192).read_to_string(&mut response).ok()?;
@@ -82,7 +90,17 @@ fn session(dir:&Path)->Option<String>{
  if !head.starts_with("HTTP/1.1 200")&&!head.starts_with("HTTP/1.0 200"){return None}
  let d:Value=serde_json::from_str(body).ok()?;
  if d["ok"].as_bool()!=Some(true)||d["version"].as_str()!=Some(env!("CARGO_PKG_VERSION")){return None}
- Some(url.into())
+ Some(url)
+}
+#[cfg(target_os="linux")]
+fn waybar()->Result<(),String>{
+ use wiregauge_collector::waybar::{from_service,passive_observation,output};
+ // Never call root(): a Waybar read must not mkdir, chmod, or open SQLite.
+ let service=data_directory().ok().filter(|dir|wiregauge_collector::store::secure_directory(dir,true).is_ok())
+   .and_then(|dir|session_target(&dir)).and_then(|(_,addr,token)|from_service(addr,&token));
+ let result=match service{Some(obs)=>output(obs,true),None=>output(passive_observation(),false)};
+ println!("{}",serde_json::to_string(&result).map_err(|_|"No se pudo generar el módulo Waybar.")?);
+ Ok(())
 }
 fn open_app(dir:&Path)->Result<(),String>{
  let exe=env::current_exe().map_err(|_|"Ruta del ejecutable no disponible")?;
@@ -127,6 +145,7 @@ fn run()->Result<(),String>{
   [action,confirm] if action=="update-rollback"&&confirm=="--confirm"=>{wiregauge_collector::updater::apply_or_rollback(None,true)?;println!("Rollback completado; reinicia WireGauge.");return Ok(())},
   _=>{}
  }
+ #[cfg(target_os="linux")]if args==["waybar"]{return waybar()}
  let dir=root()?;
  match args.as_slice(){
   [x] if x=="serve"=>serve(&dir,false),
@@ -134,7 +153,7 @@ fn run()->Result<(),String>{
   [x] if x=="status"=>{if session(&dir).is_some(){println!("WireGauge activo.");Ok(())}else{Err("WireGauge detenido.".into())}},
   [x] if x=="open"=>open_app(&dir),
   []=>open_app(&dir),
-  _=>Err("Uso: wiregauge-backend [open|serve|status|--version]".into()),
+  _=>Err(if cfg!(target_os="linux"){"Uso: wiregauge-backend [open|serve|status|waybar|--version]"}else{"Uso: wiregauge-backend [open|serve|status|--version]"}.into()),
  }
 }
 fn main(){if let Err(e)=run(){eprintln!("WireGauge: {e}");std::process::exit(1)}}

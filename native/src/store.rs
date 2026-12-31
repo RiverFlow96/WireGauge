@@ -189,6 +189,15 @@ CREATE INDEX IF NOT EXISTS wg_apps_iface_day ON apps(iface,day);").map_err(err)?
         let data:BTreeMap<_,_>=rows.collect::<std::result::Result<_,_>>().map_err(err)?;
         Ok(json!((start..=end).step_by(60).map(|ts|{let sample=data.get(&ts);let(rx,tx)=sample.copied().unwrap_or((0,0));json!({"ts":ts,"rx":rx,"tx":tx,"observed":sample.is_some()})}).collect::<Vec<_>>()))
     }
+    /// Exact single-row lookup for Waybar. Absence is not zero observed bytes.
+    #[cfg(target_os="linux")]
+    pub fn today_traffic(&self,iface:&str,wall:f64)->Result<Option<(u64,u64)>>{
+        use rusqlite::OptionalExtension;
+        let d=day(wall)?;
+        let row=self.db.query_row("SELECT rx,tx FROM traffic WHERE iface=? AND day=?",params![iface,d],
+            |r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?))).optional().map_err(err)?;
+        Ok(row.and_then(|(rx,tx)|Some((u64::try_from(rx).ok()?,u64::try_from(tx).ok()?))))
+    }
     pub fn totals(&self,iface:&str,wall:f64)->Result<Value>{
         let d=day(wall)?;let month=format!("{}%",&d[..7]);
         let today=self.db.query_row("SELECT COALESCE(SUM(rx),0),COALESCE(SUM(tx),0) FROM traffic WHERE iface=? AND day=?",params![iface,d],|r|Ok(json!({"rx":r.get::<_,i64>(0)?,"tx":r.get::<_,i64>(1)?}))).map_err(err)?;

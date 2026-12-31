@@ -101,3 +101,5 @@ pub use implementation::{counters,network_info};
 #[cfg(feature="backend")]pub mod capture;
 
 #[cfg(all(feature="backend",target_os="linux"))]pub mod updater;
+
+#[cfg(all(feature="backend",target_os="linux"))]pub mod waybar;

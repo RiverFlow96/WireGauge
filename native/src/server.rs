@@ -71,6 +71,12 @@ impl Api{
    match route.as_str(){
     "api/health"=>Ok(Reply::json(200,json!({"ok":true,"version":env!("CARGO_PKG_VERSION")}))),
     "api/state"=>Ok(Reply::json(200,self.monitor.lock().map_err(|_|"Monitor no disponible")?.state()?)),
+    #[cfg(target_os="linux")]
+    "api/waybar"=>{
+      // The panel never delays sampling or queues behind a busy dashboard.
+      let Ok(m)=self.monitor.try_lock()else{return Ok(Reply::json(503,json!({"error":"Monitor ocupado"})))};
+      Ok(Reply::json(200,serde_json::to_value(m.waybar_data()?).map_err(|_|"Estado no disponible")?))
+    },
     "api/vpn"=>Ok(Reply::json(200,json!({"available":operations::proton_available(),"supported":cfg!(target_os="linux"),"busy":self.proton_busy.load(Ordering::Acquire)}))),
     "api/update"=>Ok(Reply::json(200,self.update_status()?)),
     "api/connections"=>{let(rows,error)=crate::connections::local_connections(300);Ok(Reply::json(200,json!({"rows":rows,"error":error})))},

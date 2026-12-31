@@ -65,7 +65,9 @@ impl Monitor{
         if let Some(e)=elapsed{
             for (name,rx,tx) in &records{
                 let q=self.series.entry(name.clone()).or_default();
-                q.push_back(json!({"ts":wall,"rx":*rx as f64/e,"tx":*tx as f64/e}));
+                let rx_observed=self.previous.get(name).zip(current.get(name)).is_some_and(|(old,new)|new.rx>=old.rx);
+                let tx_observed=self.previous.get(name).zip(current.get(name)).is_some_and(|(old,new)|new.tx>=old.tx);
+                q.push_back(json!({"ts":wall,"rx":*rx as f64/e,"tx":*tx as f64/e,"rx_observed":rx_observed,"tx_observed":tx_observed}));
                 while q.len()>SERIES_LIMIT{q.pop_front();}
             }
         }
@@ -137,6 +139,26 @@ impl Monitor{
         Ok(())
     }
     pub fn clear_capture(&mut self,iface:&str){self.capture.remove(iface);}
+    #[cfg(target_os="linux")]
+    pub fn waybar_data(&self)->Result<crate::waybar::Reply>{self.waybar_data_with(wall_time(),Instant::now())}
+    #[cfg(target_os="linux")]
+    fn waybar_data_with(&self,wall:f64,now:Instant)->Result<crate::waybar::Reply>{
+        use crate::waybar::{Observation,RateUnits,Reply,tunnel_status};
+        let cfg=self.store.config()?;
+        let selected=match cfg["interface"].as_str(){Some("auto")|None=>self.net.recommended.clone(),Some(n)=>Some(n.to_string())};
+        let row=selected.as_ref().and_then(|n|self.net.interfaces.iter().find(|r|&r.name==n&&self.current.contains_key(n)));
+        let fresh=self.error.is_none()&&self.previous_time.is_some_and(|t|now.saturating_duration_since(t)<=Duration::from_secs(8))&&self.last_sample.is_some_and(|t|wall-t<=8.0);
+        let last=row.filter(|_|fresh).and_then(|r|self.series.get(&r.name)).and_then(|q|q.back());
+        let rate=|key:&str,flag:&str|last.filter(|v|v[flag].as_bool()==Some(true)).and_then(|v|v[key].as_f64());
+        Ok(Reply{schema:1,observation:Observation{
+            interface:row.map(|r|r.display_name.clone()),
+            state:row.filter(|_|fresh&&!self.metadata_stale).map(|r|r.state.clone()),
+            tunnel:tunnel_status(&self.net,fresh&&!self.metadata_stale),
+            rx:rate("rx","rx_observed"),tx:rate("tx","tx_observed"),
+            today:selected.as_deref().and_then(|n|self.store.today_traffic(n,wall).ok().flatten()),
+            units:if cfg["units"]=="bytes"{RateUnits::Bytes}else{RateUnits::Bits},
+        }})
+    }
     pub fn state(&self)->Result<Value>{self.state_with(wall_time(),Instant::now())}
     pub fn state_with(&self,wall:f64,now:Instant)->Result<Value>{
         let cfg=self.store.config()?;let selected=self.selected()?;let app_iface=self.app_interface()?;
@@ -204,6 +226,24 @@ mod tests{
         assert_eq!(m.state_with(w+3.0,t+Duration::from_secs(3)).unwrap()["live"]["rx"],0.0);
     }
 
+    #[cfg(target_os="linux")]
+    #[test]fn waybar_reuses_observed_rates_and_single_adapter_totals(){
+        let mut m=monitor();let t=Instant::now();let w=wall_time();
+        let mut net=counter_only_info(&NetworkInfo::default(),&sample(100,200));
+        net.recommended=Some("eth0".into());net.route_device=Some("eth0".into());
+        net.interfaces[0].state="up".into();
+        m.sample_with(sample(100,200),Some(net),w,t).unwrap();
+        let first=m.waybar_data_with(w,t).unwrap().observation;assert_eq!(first.rx,None);assert_eq!(first.today,None);
+        m.sample_with(sample(100,220),None,w+1.0,t+Duration::from_secs(1)).unwrap();
+        let live=m.waybar_data_with(w+1.0,t+Duration::from_secs(1)).unwrap().observation;
+        assert_eq!(live.rx,Some(0.0));assert_eq!(live.tx,Some(20.0));assert_eq!(live.today,Some((0,20)));
+        m.sample_with(sample(1,230),None,w+2.0,t+Duration::from_secs(2)).unwrap();
+        let reset=m.waybar_data_with(w+2.0,t+Duration::from_secs(2)).unwrap().observation;
+        assert_eq!(reset.rx,None);assert_eq!(reset.tx,Some(10.0));assert_eq!(reset.today,Some((0,30)));
+        let stale=m.waybar_data_with(w+11.0,t+Duration::from_secs(11)).unwrap().observation;
+        assert_eq!(stale.rx,None);assert_eq!(stale.tx,None);assert_eq!(stale.today,Some((0,30)));
+        assert_eq!(stale.tunnel,crate::waybar::TunnelState::Unknown);
+    }
     #[test]fn failed_metadata_keeps_real_counters_and_invalidates_route(){
         let mut m=monitor();let t=Instant::now();let w=wall_time();
         let mut net=counter_only_info(&NetworkInfo::default(),&sample(100,200));
