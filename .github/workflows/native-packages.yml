@@ -1,0 +1,291 @@
+name: Native Linux and Windows packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+# Manual runs build downloadable workflow artifacts, never a public release.
+# Only a matching version tag with both verified native packages can publish.
+permissions:
+  contents: read
+
+concurrency:
+  group: wiregauge-native-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: '1.101.0'
+  TAURI_CLI_VERSION: '2.13.1'
+
+jobs:
+  security:
+    name: Audit native and desktop dependencies
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust and RustSec auditor
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          cargo install cargo-audit --version 0.23.0 --locked
+      - name: Reject known vulnerabilities
+        shell: bash
+        run: |
+          cargo audit --file native/Cargo.lock
+          cargo audit --file desktop/Cargo.lock
+  native:
+    name: ${{ matrix.platform }} x86_64
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundle: appimage
+            extension: ''
+            asset_suffix: linux-x86_64.AppImage
+          - platform: windows
+            runner: windows-2022
+            target: x86_64-pc-windows-msvc
+            bundle: nsis
+            extension: '.exe'
+            asset_suffix: windows-x86_64-setup.exe
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Validate version and matching tag
+        id: version
+        shell: python
+        run: |
+          import json, os, re, tomllib
+          from pathlib import Path
+          version = tomllib.loads(Path("native/Cargo.toml").read_text())["package"]["version"]
+          desktop = tomllib.loads(Path("desktop/Cargo.toml").read_text())["package"]["version"]
+          config = json.loads(Path("desktop/tauri.conf.json").read_text())["version"]
+          assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+          assert version == desktop == config, (version,desktop,config)
+          if os.environ["GITHUB_REF"].startswith("refs/tags/"):
+              assert os.environ["GITHUB_REF"] == "refs/tags/v"+version
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              print("version="+version,file=out)
+      - name: Install Linux WebKitGTK and AppImage prerequisites
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default $env:RUST_TOOLCHAIN
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup target add '${{ matrix.target }}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustc --version
+      - name: Native Rust tests (actual host)
+        shell: pwsh
+        run: cargo test --locked --manifest-path native/Cargo.toml --features backend --target '${{ matrix.target }}'
+      - name: Atomic source installer and legacy migration tests (Linux)
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          bash packaging/test_install_swap.sh
+          python -m unittest discover -s tests -p test_stop_old.py
+      - name: Compile native backend
+        shell: pwsh
+        run: cargo build --locked --release --manifest-path native/Cargo.toml --features backend --bin wiregauge-backend --target '${{ matrix.target }}'
+      - name: Smoke real backend and stage Tauri sidecar
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = 'native/target/${{ matrix.target }}/release/wiregauge-backend${{ matrix.extension }}'
+          python packaging/smoke_backend.py "$path" '${{ steps.version.outputs.version }}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/native_backend_check.py "$path"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force desktop/binaries | Out-Null
+          $sidecar = 'desktop/binaries/wiregauge-backend-${{ matrix.target }}${{ matrix.extension }}'
+          Copy-Item -LiteralPath $path -Destination $sidecar
+          if ('${{ matrix.platform }}' -eq 'linux') { chmod +x $sidecar; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+      - name: Test native desktop shell
+        shell: pwsh
+        run: cargo test --locked --manifest-path desktop/Cargo.toml --target '${{ matrix.target }}'
+      - name: Install pinned Tauri CLI
+        shell: pwsh
+        run: cargo install tauri-cli --version "=${{ env.TAURI_CLI_VERSION }}" --locked
+      - name: Bundle native application
+        working-directory: desktop
+        shell: pwsh
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: cargo tauri build --config tauri.bundle.conf.json --target '${{ matrix.target }}' --bundles '${{ matrix.bundle }}' -- --locked
+      - name: Collect exactly one native package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = 'desktop/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}'
+          $filter = if ('${{ matrix.platform }}' -eq 'linux') { '*.AppImage' } else { '*-setup.exe' }
+          $files = @(Get-ChildItem -Path $bundle -File -Filter $filter)
+          if ($files.Count -ne 1) { throw "Expected exactly one package for ${{ matrix.platform }}; found $($files.Count)" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $name='WireGauge-v${{ steps.version.outputs.version }}-${{ matrix.asset_suffix }}'
+          Copy-Item -LiteralPath $files[0].FullName -Destination (Join-Path dist $name)
+      - name: Inspect downloaded AppImage and smoke its bundled backend
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$PWD/dist/WireGauge-v${{ steps.version.outputs.version }}-linux-x86_64.AppImage"
+          chmod +x "$app"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf -- "$tmp"' EXIT
+          (cd "$tmp" && "$app" --appimage-extract >/dev/null)
+          test -x "$tmp/squashfs-root/usr/bin/wiregauge-desktop"
+          test -x "$tmp/squashfs-root/usr/bin/wiregauge-backend"
+          test ! -e "$tmp/squashfs-root/usr/bin/wiregauge-capture"
+          python packaging/smoke_backend.py "$tmp/squashfs-root/usr/bin/wiregauge-backend" '${{ steps.version.outputs.version }}'
+      - name: Install NSIS package to temporary runner location and smoke its backend
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $installer=(Resolve-Path 'dist/WireGauge-v${{ steps.version.outputs.version }}-windows-x86_64-setup.exe').Path
+          $install=Join-Path $env:RUNNER_TEMP 'wiregauge-install-smoke'
+          # NSIS /D must be last. The installer is built in current-user mode.
+          $proc=Start-Process -FilePath $installer -ArgumentList @('/S',"/D=$install") -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "NSIS installer exited with $($proc.ExitCode)" }
+          if (!(Test-Path (Join-Path $install 'wiregauge-desktop.exe'))) { throw 'Desktop exe missing from installed package' }
+          if (!(Test-Path (Join-Path $install 'wiregauge-backend.exe'))) { throw 'Backend exe missing from installed package' }
+          if (Test-Path (Join-Path $install 'wiregauge-capture.exe')) { throw 'Privileged Linux helper was bundled for Windows' }
+          python packaging/smoke_backend.py (Join-Path $install 'wiregauge-backend.exe') '${{ steps.version.outputs.version }}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: SHA-256 for native artifact
+        shell: python
+        run: |
+          import hashlib
+          from pathlib import Path
+          p=Path("dist/WireGauge-v${{ steps.version.outputs.version }}-${{ matrix.asset_suffix }}")
+          with p.open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
+          p.with_suffix(p.suffix+".sha256").write_bytes(f"{digest}  {p.name}\n".encode("ascii"))
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wiregauge-native-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  verified:
+    name: Verify both native packages
+    needs: [native, security]
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: wiregauge-native-*
+          path: dist
+          merge-multiple: true
+      - name: Verify both and generate combined SHA256SUMS
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python -c 'import tomllib; print(tomllib.load(open("native/Cargo.toml","rb"))["package"]["version"])')"
+          cd dist
+          linux="WireGauge-v$version-linux-x86_64.AppImage"
+          windows="WireGauge-v$version-windows-x86_64-setup.exe"
+          for file in "$linux" "$windows"; do
+            # Permit exactly one expected filename/digest, never arbitrary paths
+            # from a checksum file received via a previous artifact.
+            read -r digest listed rest < "$file.sha256"
+            [[ "$digest" =~ ^[a-f0-9]{64}$ && "$listed" == "$file" && -z "$rest" ]]
+            [[ $(wc -l < "$file.sha256") -eq 1 ]]
+            printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
+          done
+          sha256sum "$linux" "$windows" > SHA256SUMS
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: WireGauge-v${{ steps.check.outputs.version }}-verified-native
+          path: |
+            dist/*.AppImage
+            dist/*.exe
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+  release:
+    name: Publish verified tag packages
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    needs: verified
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: WireGauge-v${{ needs.verified.outputs.version }}-verified-native
+          path: dist
+      - name: Publish both binaries only after verification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verified.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" == "v$VERSION" ]]
+          (cd dist && sha256sum -c SHA256SUMS)
+          files=("dist/WireGauge-v$VERSION-linux-x86_64.AppImage" "dist/WireGauge-v$VERSION-windows-x86_64-setup.exe" "dist/SHA256SUMS")
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' >/tmp/wg-existing-release.txt 2>/dev/null; then
+            # An already-public release is not changed automatically. A failed
+            # draft publication remains inspectable instead of exposing half a release.
+            [[ $(cat /tmp/wg-existing-release.txt) == true ]] || { echo 'Release already public; no assets changed.' >&2; exit 1; }
+            gh release upload "$TAG" "${files[@]}"
+          else
+            printf 'Native Linux (AppImage) and Windows (current-user NSIS) x86_64 packages.\n\nSHA-256 checksums are included for integrity; these files are not code-signed and do not enable automatic trusted updates.\n' > /tmp/wg-release-notes.txt
+            gh release create "$TAG" --draft --verify-tag --title "WireGauge $TAG" --notes-file /tmp/wg-release-notes.txt "${files[@]}"
+          fi
+          # Only make the release visible after GitHub confirms all three
+          # assets exist with the same sizes (and digest if the API provides it).
+          gh release view "$TAG" --json assets,isDraft > /tmp/wg-draft-assets.json
+          python - "${files[@]}" <<'PY_CHECK'
+          import hashlib,json,sys
+          from pathlib import Path
+          release=json.load(open("/tmp/wg-draft-assets.json"))
+          assert release["isDraft"] is True
+          assets={a["name"]:a for a in release["assets"]}
+          for name in sys.argv[1:]:
+              p=Path(name)
+              asset=assets[p.name]
+              assert asset["size"]==p.stat().st_size, p.name
+              if asset.get("digest"):
+                  with p.open("rb") as f: expected=hashlib.file_digest(f,"sha256").hexdigest()
+                  assert asset["digest"]=="sha256:"+expected, p.name
+          PY_CHECK
+          gh release edit "$TAG" --draft=false
