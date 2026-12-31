@@ -3,10 +3,12 @@ name: Native Linux and Windows packages
 on:
   workflow_dispatch:
   push:
+    branches:
+      - 'feat/rust-cross-platform'
     tags:
       - 'v[0-9]*'
 
-# Manual runs build downloadable workflow artifacts, never a public release.
+# Manual and migration-branch runs build downloadable workflow artifacts, never a public release.
 # Only a matching version tag with both verified native packages can publish.
 permissions:
   contents: read
