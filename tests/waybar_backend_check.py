@@ -40,7 +40,8 @@ def main():
             result = json.loads(run.stdout)
             assert set(result) == {"text", "tooltip", "class"}
             assert result["text"].startswith("↓ ") and "↑ " in result["text"]
-            assert expected_source in result["class"], result["class"]
+            if expected_source is not None:
+                assert expected_source in result["class"], result["class"]
             assert isinstance(result["tooltip"], str) and "VPN:" in result["tooltip"]
             assert "Consumo hoy:" in result["tooltip"]
             return result
@@ -79,7 +80,13 @@ def main():
             # Make sure the actual service has collected at least one interval.
             end = time.monotonic() + 8
             while True:
-                data = get("api/waybar")
+                try:
+                    data = get("api/waybar")
+                except error.HTTPError as exc:
+                    if exc.code != 503 or time.monotonic() >= end:
+                        raise
+                    time.sleep(.05)
+                    continue
                 assert data["schema"] == 1
                 current = data["observation"]
                 assert set(current) == {"interface", "state", "tunnel", "rx", "tx", "today", "units"}
@@ -87,7 +94,13 @@ def main():
                     break
                 assert time.monotonic() < end, current
                 time.sleep(.15)
-            active = run_module("service")
+            for _ in range(8):
+                active = run_module(None)
+                if "service" in active["class"]:
+                    break
+                time.sleep(.05)
+            else:
+                raise AssertionError("Compatible backend never returned its Waybar observation")
             # Module output must not leak either private token or its URL.
             serialized = json.dumps(active)
             assert secret["capture_token"] not in serialized
@@ -117,7 +130,20 @@ def main():
         dir_path = base / "wiregauge"
         session_file = dir_path / "session.json"
         session_file.write_text(json.dumps({"url":f"http://127.0.0.1:{listener.getsockname()[1]}/{token}/"}))
+        # An insecure session file is not a valid destination; avoid even
+        # contacting its loopback listener until it has the expected permissions.
+        session_file.chmod(0o644)
+        run_module("local")
+        listener.settimeout(.1)
+        try:
+            unexpected, _ = listener.accept()
+        except socket.timeout:
+            pass
+        else:
+            unexpected.close()
+            raise AssertionError("Module contacted an untrusted session")
         session_file.chmod(0o600)
+        listener.settimeout(2)
         def wait_for_request():
             try:
                 conn, _ = listener.accept()
