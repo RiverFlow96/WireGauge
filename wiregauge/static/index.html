@@ -1,6 +1,17 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WireGauge · Monitor de red</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
-<body><a class="skip-link" href="#main-content">Saltar al contenido</a>
+<html lang="es" data-startup="on" data-motion="system"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WireGauge · Monitor de red</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
+<body>
+<div id="startup-radar" aria-hidden="true">
+  <svg viewBox="0 0 100 100" class="startup-device" focusable="false">
+    <circle class="startup-orbit" cx="50" cy="50" r="44"/><circle class="startup-orbit" cx="50" cy="50" r="31"/><circle class="startup-orbit" cx="50" cy="50" r="17"/>
+    <path class="startup-cross" d="M50 6v88M6 50h88"/>
+    <g class="startup-sweep"><path d="M50 50 14 24A44 44 0 0 1 50 6Z" class="startup-beam"/><path d="M50 50V6" class="startup-ray"/></g>
+    <path class="startup-links" d="m26 35 24 15 25-19M50 50l18 22"/>
+    <circle class="startup-node" cx="26" cy="35" r="3"/><circle class="startup-node" cx="75" cy="31" r="3"/><circle class="startup-node" cx="68" cy="72" r="3"/><circle class="startup-center" cx="50" cy="50" r="4"/>
+  </svg>
+  <div class="startup-wordmark"><small>WIREGAUGE</small><strong>Monitor de red</strong><span>Iniciando panel local</span></div>
+</div>
+<a class="skip-link" href="#main-content">Saltar al contenido</a>
 <div class="shell">
 <aside class="sidebar">
   <div class="brand"><img src="icon.svg" alt=""><div><strong>WireGauge</strong><small>MONITOR DE RED</small></div></div>
@@ -107,6 +118,8 @@
 <div class="setting"><div><label for="units">Unidades de velocidad</label><p>Mbps para comparar conexiones o MB/s para transferencias.</p></div><select id="units"><option value="bits">Bits por segundo</option><option value="bytes">Bytes por segundo</option></select></div>
 <h2>Presupuesto de datos</h2><div class="setting"><div><label for="budget">Límite mensual (GB)</label><p>0 desactiva el límite. Se usa GB decimal.</p></div><input type="number" min="0" max="1000000" step="0.1" id="budget" required></div><div class="setting"><div><label for="warning">Avisar al alcanzar (%)</label><p>Umbral del aviso visual.</p></div><input type="number" min="1" max="100" id="warning" required></div>
 <h2>Apariencia</h2><div class="setting"><div><label for="theme">Tema</label><p>La interfaz se ajusta a tu escritorio.</p></div><select id="theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></div>
+<div class="setting"><div><label for="startup-animation">Animación de inicio</label><p>Radar decorativo al abrir WireGauge; no retrasa las mediciones.</p></div><input type="checkbox" id="startup-animation" checked></div>
+<div class="setting"><div><label for="motion">Movimiento</label><p>Respeta siempre la preferencia de movimiento reducido del sistema.</p></div><select id="motion"><option value="system">Según el sistema</option><option value="reduce">Reducir movimiento</option></select></div>
 <div class="form-actions"><button class="button primary" type="submit">Guardar ajustes</button><span id="save-status" role="status"></span></div></form>
 <article class="card update-center" aria-labelledby="updates-title">
 <div class="card-head"><div><h2 id="updates-title">Actualizaciones</h2><p>Canal estable · aplicación completa</p></div><span id="update-channel" class="badge">Sin consultar</span></div>

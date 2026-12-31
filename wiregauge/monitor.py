@@ -116,6 +116,7 @@ class Monitor:
             v=merged[k]
             if type(v) not in (float,int) or not math.isfinite(v) or not lo<=v<=hi: raise ValueError("Límite inválido")
         if merged["theme"] not in ("dark","light") or merged["units"] not in ("bits","bytes"): raise ValueError("Preferencia inválida")
+        if type(merged["startup_animation"]) is not bool or merged["motion"] not in ("system","reduce"): raise ValueError("Preferencia de movimiento inválida")
         self.store.save_config(merged)
         return merged
 

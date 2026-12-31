@@ -77,7 +77,13 @@ def handler_for(monitor,token):
                 elif route in ("","index.html","app.js","style.css","icon.svg","world.json"):
                     name=route or "index.html"
                     kind={"index.html":"text/html; charset=utf-8","app.js":"text/javascript; charset=utf-8","style.css":"text/css; charset=utf-8","icon.svg":"image/svg+xml","world.json":"application/json; charset=utf-8"}[name]
-                    self.send((STATIC/name).read_bytes(),kind)
+                    content=(STATIC/name).read_bytes()
+                    if name=="index.html":
+                        cfg=monitor.store.config()
+                        # Only canonical values, never interpolate raw user-supplied text.
+                        content=content.replace(b'data-startup="on"', b'data-startup="off"' if cfg["startup_animation"] is False else b'data-startup="on"')
+                        content=content.replace(b'data-motion="system"',b'data-motion="reduce"' if cfg["motion"]=="reduce" else b'data-motion="system"')
+                    self.send(content,kind)
                 else:self.send_error(404)
             except (ValueError,TypeError) as e:self.send({"error":str(e)},status=400)
 

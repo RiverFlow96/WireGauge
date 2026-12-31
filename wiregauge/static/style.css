@@ -96,3 +96,28 @@ body{font-family:"IBM Plex Sans","Noto Sans",ui-sans-serif,system-ui,sans-serif;
 .update-center .form-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
 .update-center pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;padding:12px;border:1px solid var(--border);border-radius:8px}
 @media(max-width:420px){.update-center .update-versions{grid-template-columns:1fr}}
+
+/* 0.4 opening signature: decorative, pointer-transparent, bounded. */
+#startup-radar{display:none;position:fixed;right:24px;bottom:24px;z-index:5;align-items:center;gap:14px;
+    padding:14px 22px 14px 14px;border-radius:12px;border:1px solid var(--border);
+    background:var(--panel);box-shadow:0 12px 38px #0003;pointer-events:none;
+    max-width:calc(100vw - 24px);overflow:hidden;color:var(--accent)}
+:root[data-startup="on"]:not([data-motion="reduce"]) #startup-radar{display:flex;animation:startup-reveal .95s ease both}
+.startup-device{width:80px;height:80px;flex:none}
+.startup-orbit,.startup-cross{fill:none;stroke:currentColor;stroke-width:1;opacity:.25}
+.startup-links{fill:none;stroke:currentColor;stroke-width:1.5;opacity:.7}
+.startup-beam{fill:currentColor;opacity:.16}
+.startup-ray{stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+.startup-sweep{transform-origin:50px 50px;animation:startup-scan .85s ease-out both}
+.startup-node{fill:var(--panel);stroke:currentColor;stroke-width:1.6}
+.startup-center{fill:currentColor}
+.startup-wordmark{display:flex;flex-direction:column;gap:3px;white-space:nowrap}
+.startup-wordmark small{font:700 10px var(--mono);letter-spacing:2px}
+.startup-wordmark strong{font-size:19px;line-height:1.2;color:var(--text)}
+.startup-wordmark span{font-size:12px;color:var(--muted)}
+@keyframes startup-reveal{0%{opacity:0;transform:translateY(10px)}15%,68%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(4px);visibility:hidden}}
+@keyframes startup-scan{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
+:root[data-motion="reduce"] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){#startup-radar{display:none!important;animation:none!important}.startup-sweep{animation:none!important}}
+@media(max-width:480px){#startup-radar{bottom:12px;right:12px;padding:10px 12px;gap:10px}.startup-device{width:58px;height:58px}.startup-wordmark strong{font-size:16px}}
+.setting input[type="checkbox"]{width:20px;min-height:20px;height:20px;accent-color:var(--accent);cursor:pointer;margin:10px}
