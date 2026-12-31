@@ -1,13 +1,20 @@
 import datetime as dt
 import tempfile, unittest
 from pathlib import Path
-from vigia.store import Store
+from wiregauge.store import Store
 
 class StoreTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.p=Path(self.temp.name)/"database"
         self.store=Store(self.p);self.now=dt.datetime(2026,12,31,14).timestamp()
     def tearDown(self):self.store.db.close();self.temp.cleanup()
+    def test_old_command_labels_hidden_without_losing_totals(self):
+        self.store.db.execute("INSERT INTO apps VALUES(?,?,?,?,?)",(self.store.day(self.now),"eth0","/usr/bin/chromium --token=private",10,20))
+        self.store.db.commit()
+        self.store.add_apps("eth0",[{"app":"chromium --flag=new","rx":5,"tx":8}],self.now)
+        self.assertEqual(self.store.apps("eth0",now=self.now),[{"app":"chromium","rx":15,"tx":28}])
+        raw=self.store.db.execute("SELECT app FROM apps").fetchall()
+        self.assertIn(("chromium",),raw);self.assertNotIn(("chromium --flag=new",),raw)
     def test_totals_interface_isolation(self):
         self.store.add_traffic([("eth0",100,50),("tun0",100,50)],self.now)
         self.store.add_traffic([("eth0",200,10)],self.now+1)

@@ -1,20 +1,21 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vigía · Monitor de red</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WireGauge · Monitor de red</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
 <body><a class="skip-link" href="#main-content">Saltar al contenido</a>
 <div class="shell">
 <aside class="sidebar">
-  <div class="brand"><img src="icon.svg" alt=""><div><strong>Vigía</strong><small>MONITOR DE RED</small></div></div>
+  <div class="brand"><img src="icon.svg" alt=""><div><strong>WireGauge</strong><small>MONITOR DE RED</small></div></div>
   <div class="section-label">MONITORIZACIÓN</div>
   <nav aria-label="Navegación principal">
     <button class="nav active" data-view="dashboard"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Vista general</button>
     <button class="nav" data-view="applications"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h8M8 16h5"/></svg>Aplicaciones</button>
     <button class="nav" data-view="interfaces"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0M9 17a4 4 0 0 1 6 0"/><circle cx="12" cy="20" r="1"/></svg>Interfaces</button>
     <button class="nav" data-view="connections"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg>Conexiones</button>
+    <button class="nav" data-view="vpn-page"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>VPN</button>
     <button class="nav" data-view="history"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V4m0 16h16M8 15v-4m4 4V7m4 8v-9m4 9v-6"/></svg>Historial</button>
   </nav>
   <div class="section-label secondary">SISTEMA</div>
   <nav><button class="nav" data-view="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m10 3 4 0 1 3 3 1 3 3-2 2 2 2-3 3-3 1-1 3h-4l-1-3-3-1-3-3 2-2-2-2 3-3 3-1z"/></svg>Ajustes</button></nav>
-  <div class="sidebar-bottom"><div class="privacy"><span class="dot"></span><div><b>Modo local</b><small>Sin telemetría ni IA</small></div></div><div class="version">VERSIÓN 0.2.0</div></div>
+  <div class="sidebar-bottom"><div class="privacy"><span class="dot"></span><div><b>Modo local</b><small>Sin telemetría ni IA</small></div></div><div class="version">VERSIÓN 0.3.0</div></div>
 </aside>
 <main id="main-content">
 <header class="topbar"><div class="breadcrumb">Monitor de red <span> / </span><b id="crumb">Vista general</b></div><div class="top-actions"><span id="health" class="pill" role="status" aria-live="polite"><span class="dot"></span>Conectando</span><label class="select-wrap"><span class="sr-only">Interfaz de medición</span><select id="iface"><option value="auto">Automática</option></select></label></div></header>
@@ -46,7 +47,7 @@
 </section>
 <section id="applications" class="view">
 <div class="page-heading"><div><h1>Aplicaciones</h1><p>Identifica qué programas usan tu conexión y revisa su tráfico acumulado.</p></div><a class="button secondary-btn" id="export-apps" href="api/export-apps?period=today" download>Exportar CSV</a></div>
-<div class="card capture-card"><div><h2 id="capture-title">Captura por aplicación</h2><p id="capture-description">La medición por proceso requiere permisos de captura. Ejecuta este comando en tu terminal.</p><code id="capture-command">vigia capture</code><small>El programa solo eleva NetHogs con sudo. Ctrl+C detiene la captura.</small></div><button class="button secondary-btn" id="copy-capture">Copiar comando</button></div>
+<div class="card capture-card"><div><h2 id="capture-title">Captura por aplicación</h2><p id="capture-description">La medición por proceso requiere permisos de captura. Ejecuta este comando en tu terminal.</p><small id="capture-target">Interfaz de atribución: —</small><code id="capture-command">wiregauge capture</code><small>Alternativa de diagnóstico por terminal. El modo de escritorio usa Polkit y un componente específico.</small></div><div class="action-group capture-actions"><button class="button primary" id="start-capture">Iniciar captura</button><button class="button secondary-btn" id="stop-capture">Detener</button><button class="button secondary-btn" id="copy-capture">Copiar comando</button></div></div>
 <article class="card"><div class="card-head"><div><h2>Tráfico por aplicación</h2><p id="app-period-info">Tráfico atribuido; no equivale necesariamente al contador de interfaz.</p></div><div class="filters"><label><span class="sr-only">Buscar aplicación</span><input id="app-search" placeholder="Buscar aplicación…"></label><select id="period" aria-label="Periodo"><option value="today">Hoy</option><option value="month">Este mes</option><option value="all">Todo</option></select></div></div><div class="table-scroll"><table><thead><tr><th>Aplicación</th><th>↓ Actual</th><th>↑ Actual</th><th>Descargado</th><th>Subido</th><th>Total</th></tr></thead><tbody id="apps-body"></tbody></table></div></article>
 </section>
 <section id="interfaces" class="view">
@@ -55,6 +56,19 @@
 </section>
 <section id="connections" class="view">
 <div class="page-heading"><div><h1>Conexiones</h1><p>Inspecciona conexiones TCP y UDP sin capturar contenido ni resolver dominios.</p></div><button class="button secondary-btn" id="reload-connections">Actualizar</button></div><article class="card"><div class="card-head"><div><h2>Conexiones detectadas</h2><p id="socket-count">Cargando…</p></div><input id="socket-search" placeholder="Buscar IP, puerto o proceso…" aria-label="Buscar conexiones"></div><div class="table-scroll"><table><thead><tr><th>Protocolo</th><th>Estado</th><th>Local</th><th>Remoto</th><th>Proceso</th></tr></thead><tbody id="socket-body"></tbody></table></div><p class="micro">Linux puede ocultar procesos de otros usuarios. No se registra el contenido de las conexiones.</p></article>
+</section>
+<section id="vpn-page" class="view">
+<div class="page-heading"><div><h1>Proton VPN</h1><p>Selecciona una ubicación de salida mediante el cliente oficial de Proton.</p></div><button class="button secondary-btn" id="vpn-refresh">Actualizar estado</button></div>
+<div class="vpn-grid">
+<article class="card map-card"><div class="card-head"><div><h2>Mapa de destinos</h2><p>Selecciona un país o elígelo en la lista. La disponibilidad depende de tu plan.</p></div><span class="badge" id="vpn-cli-status">Sin comprobar</span></div>
+<div class="world-frame"><svg id="world-map" viewBox="0 0 900 375" role="group" aria-label="Mapa mundial interactivo de destinos VPN"></svg></div><div class="chart-footer"><span><i class="legend rx"></i> IP verificada</span><span>Contorno resaltado: objetivo seleccionado</span><span class="push">Natural Earth 1:110m · sin conexión</span></div>
+</article>
+<article class="card vpn-controls"><h2>Conexión</h2><dl class="details"><div><dt>Túnel detectado</dt><dd id="vpn-tunnel">—</dd></div><div><dt>País verificado</dt><dd id="vpn-current-country">Sin consultar</dd></div></dl>
+<label for="vpn-country">País de destino</label><select id="vpn-country"><option value="">Selecciona un país</option></select>
+<label class="check-row"><input id="vpn-paid" type="checkbox"> Mi plan permite seleccionar países (Plus)</label>
+<button class="button primary full" id="vpn-connect" disabled>Conectar al país</button><button class="button secondary-btn full" id="vpn-fastest">Conectar al servidor recomendado</button>
+<p class="micro">En Free, Proton controla la elección del servidor. No se desactiva el kill switch ni se cambia de plan.</p><p id="vpn-result" role="status">La conexión solo cambia cuando lo solicitas.</p><button class="button secondary-btn full" id="vpn-check-ip">Verificar país e IP pública</button><p class="micro">La verificación opcional comparte tu IP con ipwho.is.</p></article></div>
+<article class="card"><h2>Medición dentro de la VPN</h2><p class="micro">Los totales de interfaz física y la atribución por aplicación del túnel son métricas distintas. No se suman para evitar duplicar tráfico. Configuraciones OpenVPN manuales también se detectan; el cambio de país requiere Proton CLI con sesión iniciada.</p></article>
 </section>
 <section id="history" class="view">
 <div class="page-heading"><div><h1>Historial de datos</h1><p>Compara tus patrones de uso y exporta los datos registrados.</p></div><a class="button primary" href="api/export" download>Exportar CSV</a></div>
@@ -70,7 +84,7 @@
 <h2>Presupuesto de datos</h2><div class="setting"><div><label for="budget">Límite mensual (GB)</label><p>0 desactiva el límite. Se usa GB decimal.</p></div><input type="number" min="0" max="1000000" step="0.1" id="budget" required></div><div class="setting"><div><label for="warning">Avisar al alcanzar (%)</label><p>Umbral del aviso visual.</p></div><input type="number" min="1" max="100" id="warning" required></div>
 <h2>Apariencia</h2><div class="setting"><div><label for="theme">Tema</label><p>La interfaz se ajusta a tu escritorio.</p></div><select id="theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></div>
 <div class="form-actions"><button class="button primary" type="submit">Guardar ajustes</button><span id="save-status" role="status"></span></div></form>
-<article class="card"><h2>Privacidad y medición</h2><p class="micro">Vigía conserva cantidades y nombres de procesos en SQLite, sin contenido de paquetes. La IP pública se consulta solo cuando lo eliges. El tráfico durante pausas del colector o en interfaces distintas no se incluye en el presupuesto seleccionado. No se modifican rutas, firewall ni VPN.</p></article>
+<article class="card"><h2>Privacidad y medición</h2><p class="micro">WireGauge conserva cantidades y nombres de procesos en SQLite, sin contenido de paquetes. La IP pública se consulta solo cuando lo eliges. El tráfico durante pausas del colector o en interfaces distintas no se incluye en el presupuesto seleccionado. Solo el botón de Proton solicita al cliente oficial cambiar la conexión; no se alteran firewall ni kill switch.</p></article>
 </section>
-<footer><span>Vigía / FlowTech</span><span id="footer-status">Datos locales · actualización automática</span></footer>
+<footer><span>WireGauge / FlowTech</span><span id="footer-status">Datos locales · actualización automática</span></footer>
 </main></div><div id="toast" class="toast hidden" role="status"></div></body></html>

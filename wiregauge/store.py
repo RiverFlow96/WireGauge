@@ -8,6 +8,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+from .core import application_label
 
 class Store:
     def __init__(self,path):
@@ -15,6 +16,7 @@ class Store:
         self.path=Path(path); self.path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.db=sqlite3.connect(self.path,check_same_thread=False)
         self.path.chmod(0o600)
+        self.db.create_function("application_label",1,application_label,deterministic=True)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA busy_timeout=3000")
         self.db.executescript("""
@@ -40,7 +42,7 @@ class Store:
     def add_apps(self,iface,rows,now=None):
         with self.lock,self.db:
             self.db.executemany("INSERT INTO apps VALUES(?,?,?,?,?) ON CONFLICT(day,iface,app) DO UPDATE SET rx=rx+excluded.rx, tx=tx+excluded.tx",
-                [(self.day(now),iface,r["app"],r["rx"],r["tx"]) for r in rows])
+                [(self.day(now),iface,application_label(r["app"]),r["rx"],r["tx"]) for r in rows])
 
     def prune(self,now=None):
         now=time.time() if now is None else now
@@ -84,7 +86,7 @@ class Store:
         param=day[:7]+"%" if period=="month" else day
         with self.lock:
             return [dict(app=r[0],rx=r[1],tx=r[2]) for r in self.db.execute(
-                f"SELECT app,SUM(rx),SUM(tx) FROM apps WHERE iface=? AND {condition} GROUP BY app ORDER BY SUM(rx)+SUM(tx) DESC LIMIT 500",(iface,param))]
+                f"SELECT application_label(app) AS label,SUM(rx),SUM(tx) FROM apps WHERE iface=? AND {condition} GROUP BY label ORDER BY SUM(rx)+SUM(tx) DESC LIMIT 500",(iface,param))]
 
     def config(self):
         defaults={"interface":"auto","budget_gb":0,"warning":80,"theme":"dark","units":"bits"}

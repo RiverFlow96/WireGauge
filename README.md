@@ -1,36 +1,43 @@
-# Vigía
-**Monitor de red nativo para Linux (Tauri 2 + Python + WebKitGTK).** Observe tráfico del equipo, aplicaciones, conexiones, historial, presupuesto e identidad IP sin consumir tokens ni contratar servicios.
+# WireGauge
+**Monitor de red nativo para Linux (Tauri 2 + Rust + Python + WebKitGTK).** Observe tráfico del equipo, aplicaciones, conexiones, historial, presupuesto e identidad IP sin consumir tokens ni contratar servicios.
 
 ## Instalar en EndeavourOS / Arch / Hyprland
 
 Dependencias oficiales del sistema y herramienta de compilación:
 
 ```bash
-sudo pacman -S --needed base-devel rust webkit2gtk-4.1 pkgconf openssl curl librsvg python iproute2 iputils nethogs
+sudo pacman -S --needed base-devel rust webkit2gtk-4.1 pkgconf openssl curl librsvg python iproute2 iputils nethogs polkit
 ```
 
 Descarga el repositorio o descomprime el paquete de fuente. Desde la raíz:
 
 ```bash
-./install.sh --background
-~/.local/bin/vigia open
+./install.sh --background --capture-support
+~/.local/bin/wiregauge open
 ```
 
-El instalador compila primero `desktop/target/release/vigia-desktop` y solo sustituye la instalación previa si la compilación tuvo éxito. Crea el launcher **Vigía** y opcionalmente el servicio systemd de usuario. **No abre Chrome ni ningún navegador externo.** La ventana nativa usa WebKitGTK 4.1, el motor de Tauri en Linux, y el compositor Wayland. El backend Python queda separado, sin privilegios, y no usa Electron ni Node en ejecución. Cargo puede descargar dependencias en la primera compilación; no hay Cargo.lock generado en esta entrega porque el laboratorio no dispone de Rust/SDK de Tauri. La primera compilación generará ese archivo para futuras compilaciones reproducibles.
+El instalador compila primero el colector y el helper de Rust, y después `desktop/target/release/wiregauge-desktop` y solo sustituye la instalación previa si la compilación tuvo éxito. Crea el launcher **WireGauge** y opcionalmente el servicio systemd de usuario. **No abre Chrome ni ningún navegador externo.** La ventana nativa usa WebKitGTK 4.1, el motor de Tauri en Linux, y el compositor Wayland. El colector Rust calcula muestras y deltas; la API y SQLite permanecen temporalmente en Python, sin privilegios. No usa Electron ni Node en ejecución. Cargo puede descargar dependencias en la primera compilación; el Cargo.lock del colector sí está incluido; el de Tauri todavía no se ha generado porque falta el SDK gráfico. La primera compilación generará ese archivo para futuras compilaciones reproducibles.
 
-Si había una instalación FlowNet 0.1, se reutiliza su carpeta de datos de usuario, el instalador detiene solo sus servicios/procesos identificados y mueve el launcher antiguo a un respaldo. No elimina tu historial. Para iniciar sin servicio persistente, omite `--background`.
+Si había una instalación Vigía 0.2 o FlowNet 0.1, se reutiliza su carpeta de datos de usuario, el instalador detiene solo sus servicios/procesos identificados y mueve el launcher antiguo a un respaldo. No elimina tu historial. Para iniciar sin servicio persistente, omite `--background`.
 
-### Medición por aplicación
+### Medición por aplicación sin terminal
 
-De manera deliberada solo NetHogs se eleva, nunca Vigía:
+Usa la pestaña **Aplicaciones → Iniciar captura**. Si instalaste con `--capture-support`, el instalador copia un helper Rust fijo, propiedad de root, en `/usr/local/libexec/wiregauge-capture`. Polkit pide autenticación gráfica; solo ese helper ejecuta `/usr/bin/nethogs` con argumentos fijos. No se ejecuta la GUI, la API ni SQLite como root, no se guardan contraseñas y no se otorgan capacidades globales a NetHogs. Cerrar la ventana no detiene el servicio. El botón Detener cierra el pipe y el helper mata y espera al proceso NetHogs. La sesión de captura se detiene si cambia el túnel objetivo; vuelve a autorizar para la nueva interfaz.
+
+En Hyprland necesitas un agente gráfico Polkit activo (por ejemplo `sudo pacman -S --needed hyprpolkitagent`, luego `systemctl --user start hyprpolkitagent`; no instales otro agente si ya tienes uno activo). Si el gestor de servicios de usuario no puede presentar el diálogo de Polkit, detén el servicio y abre WireGauge desde el launcher; este iniciará el servicio local desde la sesión gráfica sin terminal. La alternativa de diagnóstico sigue siendo:
 
 ```bash
-vigia capture
-# o la interfaz que corresponda, como aparece en el panel:
-vigia capture --interface wlp0s20f3
+wiregauge capture
+wiregauge capture --interface tun0
 ```
 
-Ctrl+C detiene la captura. La GUI muestra estado de captura activo/inactivo, guarda cantidades por proceso y conserva las anteriores. No registra contenido ni guarda paquetes.
+**Proton/OpenVPN/WireGuard:** cuando hay una VPN activa, el consumo total se mide en la interfaz seleccionada (por defecto la física), mientras que el desglose por aplicación usa el túnel que lleva la ruta de salida. Si hay varios túneles sin ruta inequívoca, selecciona el adecuado explícitamente. Se ignoran interfaces dummy de kill switch. No se suma el tráfico cifrado de Proton con el tráfico interno. Las mediciones históricas por túnel se conservan por separado; no se pueden recuperar bytes anteriores al inicio de captura ni garantizar atribución de todas las conexiones. Los nombres nuevos no guardan argumentos de comando y al consultar/exportar el historial anterior se ocultan dichos argumentos sin borrar cantidades.
+
+### Proton VPN y mapa de países
+
+La pestaña VPN muestra un mapa Natural Earth incorporado, local y sin cuota ni CDN. Selecciona un país, confirma que tu plan permite elegir destinos y pulsa Conectar. El programa llama al cliente oficial `protonvpn connect --country XX`, sin guardar credenciales ni modificar el kill switch. Si tienes el plan gratuito, usa **Conectar al servidor recomendado**; Proton controla el país y los límites de cambio de servidor. No se garantiza una región específica con Free. La app permite verificar la nueva IP explícitamente, pero no finge que un comando exitoso demuestra el país de salida.
+
+Requisitos opcionales en Arch: `sudo pacman -S --needed proton-vpn-cli`, NetworkManager y gnome-keyring. Inicia sesión en el cliente oficial, no en WireGauge. Las configuraciones manuales .ovpn de Proton se detectan y miden igualmente, pero el cambio de país desde WireGauge requiere la CLI oficial; no se migran, leen ni desconectan automáticamente tus perfiles manuales.
 
 ## Funciones
 
@@ -44,7 +51,7 @@ Ctrl+C detiene la captura. La GUI muestra estado de captura activo/inactivo, gua
 - Ventana nativa redimensionable con Tauri, navegación totalmente local, sin publicidad, telemetría ni IA.
 
 ## Arquitectura
-`vigia/core.py`: contadores del kernel y parser NetHogs. `store.py`: SQLite y agregación. `monitor.py`: capturas, estado y geolocalización manual. `server.py`: API loopback con token de sesión, Host/Origin y límite de entrada. `desktop/`: Tauri 2, una ventana con navegación limitada a la sesión de localhost, sin comandos IPC ni plugins de ejecución. `static/`: interfaz sin dependencias de frontend en ejecución. Se permite exportar CSV de las dos rutas previstas a la carpeta Descargas con nombres únicos; no se permiten nuevas ventanas ni navegación externa. La URL local nunca se abre en navegador por defecto ni como fallback. El launcher no pasa tokens por argumentos de proceso.
+`native/`: colector Rust sin dependencias (contadores, deltas y tiempo monotónico), helper fijo de captura; `wiregauge/native.py`: protocolo local por pipes, con tamaño y tiempo límites. `wiregauge/core.py`: detección de interfaz y parser NetHogs, referencia Python para diagnóstico. `store.py`: SQLite y agregación. `monitor.py`: capturas, estado y geolocalización manual. `server.py`: API loopback con token de sesión, Host/Origin y límite de entrada. `desktop/`: Tauri 2, una ventana con navegación limitada a la sesión de localhost, sin comandos IPC ni plugins de ejecución. `static/`: interfaz sin dependencias de frontend en ejecución. Se permite exportar CSV de las dos rutas previstas a la carpeta Descargas con nombres únicos; no se permiten nuevas ventanas ni navegación externa. La URL local nunca se abre en navegador por defecto ni como fallback. El launcher no pasa tokens por argumentos de proceso.
 
 ## Limitaciones y privacidad
 - Los contadores pertenecen a este equipo, no a todos los dispositivos del router. No sumamos túneles y tarjetas físicas porque duplicaría el tráfico. Puedes seleccionar cada interfaz por separado.
@@ -52,13 +59,15 @@ Ctrl+C detiene la captura. La GUI muestra estado de captura activo/inactivo, gua
 - NetHogs atribuye TCP/UDP según procesos visibles; tráfico corto o encapsulado puede quedar sin atribuir o asignarse al VPN. Los totales de proceso no tienen por qué coincidir con contadores kernel.
 - No se ejecutan pruebas activas de velocidad que consuman datos, no se cambia firewall ni se limita el tráfico automáticamente. El presupuesto muestra avisos; no corta el internet.
 - La consulta de IP es opcional y usa HTTPS hacia ipwho.is. No se inspeccionan URLs visitadas ni contenido de paquetes.
-- El servicio systemd de usuario dura mientras la sesión lo permita; no se habilita lingering. Para detenerlo: `systemctl --user stop vigia.service`.
-- Los datos se guardan en `$XDG_DATA_HOME/vigia` (por defecto `~/.local/share/vigia`); si existía FlowNet, se usa su directorio histórico. Conserva esa carpeta al desinstalar.
+- El servicio systemd de usuario dura mientras la sesión lo permita; no se habilita lingering. Para detenerlo: `systemctl --user stop wiregauge.service`.
+- Los datos se guardan en `$XDG_DATA_HOME/wiregauge` (por defecto `~/.local/share/wiregauge`); si existía Vigía o FlowNet, se usa su directorio histórico. Conserva esa carpeta al desinstalar.
 
 ## Pruebas y validación
 ```bash
 python3 -m unittest discover -s tests -v
-node --check vigia/static/app.js
+node --check wiregauge/static/app.js
+cargo test --locked --manifest-path native/Cargo.toml
+cargo build --locked --release --manifest-path native/Cargo.toml
 cargo test --manifest-path desktop/Cargo.toml
 cargo build --release --manifest-path desktop/Cargo.toml
 ```
@@ -69,22 +78,28 @@ Pruebas gráficas opcionales (requiere Playwright y Chromium instalados):
 PYTHONPATH=. python3 tests/browser_check.py
 ```
 
-El backend y la API se validaron con fixtures deterministas; consultas IP reales, captura NetHogs privilegiada, ventana Tauri y Wayland reales necesitan ejecutarse en EndeavourOS. No se declara que la ventana Tauri haya sido compilada en el laboratorio cuando el SDK no está instalado.
+El colector Rust fue compilado y ejecutado, y se validó su protocolo contra Linux. Los contratos de captura/VPN se probaron con procesos simulados; no se ejecutó una conexión real de Proton ni captura privilegiada en el laboratorio. Consultas IP reales, autorización Polkit, GUI Tauri y Wayland reales necesitan probarse en EndeavourOS. No se declara que la ventana Tauri haya sido compilada en el laboratorio cuando el SDK no está instalado.
 
 ## Fuentes técnicas
 - [Tauri 2: requisitos](https://v2.tauri.app/start/prerequisites/)
 - [Tauri WebviewWindowBuilder](https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindowBuilder.html)
 - [Contadores de Linux](https://docs.kernel.org/networking/statistics.html)
 - [Manual de NetHogs](https://man.archlinux.org/man/nethogs.8)
+- [Proton CLI](https://protonvpn.com/support/use-linux-cli) y [Arch](https://protonvpn.com/support/linux-vpn-arch)
+- [Cambios de servidor Free](https://protonvpn.com/support/change-server-free-plan)
+- [Polkit pkexec](https://polkit.pages.freedesktop.org/polkit/pkexec.1.html)
+- [Natural Earth, dominio público](https://www.naturalearthdata.com/about/terms-of-use/)
 - [ipwho.is](https://ipwhois.io/documentation)
 
 ## Desinstalar (sin borrar tus datos)
 
 ```bash
-systemctl --user disable --now vigia.service
-rm -f ~/.config/systemd/user/vigia.service ~/.local/share/applications/vigia.desktop ~/.local/bin/vigia
+systemctl --user disable --now wiregauge.service
+rm -f ~/.config/systemd/user/wiregauge.service ~/.local/share/applications/wiregauge.desktop ~/.local/bin/wiregauge
 systemctl --user daemon-reload
-rm -rf ~/.local/share/vigia-app
+rm -rf ~/.local/share/wiregauge-app
+# Si se instaló el helper opcional:
+sudo rm -f /usr/local/libexec/wiregauge-capture
 ```
 
-Ajusta las rutas si usas XDG_DATA_HOME o XDG_CONFIG_HOME personalizados. La alternativa `vigia open --gtk` es explícita, solo si tienes GTK4/WebKitGTK 6.0; tampoco abre un navegador externo.
+Ajusta las rutas si usas XDG_DATA_HOME o XDG_CONFIG_HOME personalizados. La alternativa `wiregauge open --gtk` es explícita, solo si tienes GTK4/WebKitGTK 6.0; tampoco abre un navegador externo.

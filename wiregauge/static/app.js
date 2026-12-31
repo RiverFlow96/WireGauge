@@ -4,16 +4,16 @@ const put=(id,v)=>{$(id).textContent=v};
 const show=(id,yes)=>$(id).classList.toggle("hidden",!yes);
 const svgNS="http://www.w3.org/2000/svg";
 let state=null,currentView="dashboard",appRows=[],socketRows=[],daysRows=[],settingsLoaded=false,refreshing=false,lastIface="",appQuery=0,historyQuery=0,liveRange=120,graphPaused=false,pausedSeries=null;
-const views={dashboard:"Vista general",applications:"Aplicaciones",interfaces:"Interfaces",connections:"Conexiones",history:"Historial",settings:"Ajustes"};
+const views={dashboard:"Vista general",applications:"Aplicaciones",interfaces:"Interfaces",connections:"Conexiones",history:"Historial","vpn-page":"VPN",settings:"Ajustes"};
 const nf=new Intl.NumberFormat("es-ES",{maximumFractionDigits:2});
 function bytes(n){n=Math.max(0,Number(n)||0);const units=["B","KB","MB","GB","TB"];let i=0;while(n>=1000&&i<4){n/=1000;i++}return nf.format(n)+" "+units[i]}
 function speed(n){n=Math.max(0,Number(n)||0);const bits=(state?.config.units||"bits")==="bits";if(bits)n*=8;let i=0;const units=bits?["bps","Kbps","Mbps","Gbps"]:["B/s","KB/s","MB/s","GB/s"];while(n>=1000&&i<3){n/=1000;i++}return nf.format(n)+" "+units[i]}
 const total=r=>(r?.rx||0)+(r?.tx||0);
 function element(tag,className,text){const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e}
 function svg(tag,attrs){const e=document.createElementNS(svgNS,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,String(v)));return e}
-async function request(route,body){const options=body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)};const r=await fetch(route,options);if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();if(d?.error&&route==="api/config")throw new Error(d.error);return d}
+async function request(route,body){const options=body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)};const r=await fetch(route,options);if(!r.ok){let problem;try{problem=await r.json()}catch{}throw new Error(problem?.error||"HTTP "+r.status)}const d=await r.json();if(d?.error&&route==="api/config")throw new Error(d.error);return d}
 function toast(s){put("toast",s);show("toast",true);clearTimeout(toast.timer);toast.timer=setTimeout(()=>show("toast",false),3500)}
-function setView(v){if(!views[v])return;currentView=v;document.querySelectorAll(".view").forEach(e=>e.classList.toggle("selected",e.id===v));document.querySelectorAll(".nav").forEach(e=>{e.classList.toggle("active",e.dataset.view===v);e.setAttribute("aria-current",e.dataset.view===v?"page":"false")});put("crumb",views[v]);if(v==="connections")loadConnections();if(v==="history")loadHistory();if(v==="applications")loadApps();if(v==="settings")syncSettings();window.scrollTo(0,0)}
+function setView(v){if(!views[v])return;currentView=v;document.querySelectorAll(".view").forEach(e=>e.classList.toggle("selected",e.id===v));document.querySelectorAll(".nav").forEach(e=>{e.classList.toggle("active",e.dataset.view===v);e.setAttribute("aria-current",e.dataset.view===v?"page":"false")});put("crumb",views[v]);if(v==="connections")loadConnections();if(v==="history")loadHistory();if(v==="applications")loadApps();if(v==="settings")syncSettings();if(v==="vpn-page")loadVpn();window.scrollTo(0,0)}
 document.querySelectorAll("[data-view],[data-jump]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view||b.dataset.jump)));
 function syncOptions(select,list,selected,recommended){const options=[["auto","Automática"+(recommended?" · "+recommended:"")],...list.filter(i=>i.name!=="lo").map(i=>[i.name,i.name+" · "+({wifi:"Wi-Fi",ethernet:"Ethernet",tunnel:"Túnel",virtual:"Virtual"}[i.kind]||i.kind)])];if(selected!=="auto"&&!options.some(x=>x[0]===selected))options.push([selected,selected+" (no disponible)"]);const key=JSON.stringify(options);if(select.dataset.options!==key){select.replaceChildren(...options.map(([value,label])=>{const o=element("option","",label);o.value=value;return o}));select.dataset.options=key}select.value=selected}
 function syncSettings(){if(!state)return;const c=state.config;syncOptions($("setting-iface"),state.interfaces||[],c.interface,state.recommended);$("budget").value=c.budget_gb;$("warning").value=c.warning;$("theme").value=c.theme;$("units").value=c.units;settingsLoaded=true}
@@ -26,14 +26,18 @@ const healthText=state.error?"Error de medición":"Colector activo";if ($("healt
 if(!graphPaused){put("dl",state.live.ts?speed(state.live.rx):"Sin muestras");put("ul",state.live.ts?speed(state.live.tx):"Sin muestras");}put("today",bytes(total(today)));put("month",bytes(total(month)));put("total-recorded",bytes(total(state.totals.total)));put("today-meta","↓ "+bytes(today.rx)+" · ↑ "+bytes(today.tx));put("month-meta","↓ "+bytes(month.rx)+" · ↑ "+bytes(month.tx));put("dl-meta",state.live.ts?"Última muestra del colector":"Esperando primera muestra");put("ul-meta",state.live.ts?"Última muestra del colector":"Esperando primera muestra");
 put("active-iface",state.selected||"Sin interfaz");put("local-ip",iface?.addresses?.find(a=>a.family==="inet")?.ip||"—");put("vpn",(state.tunnels||[]).join(", ")||"Ningún túnel detectado");
 renderGeo();drawLive();renderAppsTop();
-put("app-status",state.capture.active?"Captura de aplicaciones activa · "+state.selected:"Captura por proceso no activa. Los datos anteriores se conservan.");
+put("app-status",state.capture.active?"Captura de aplicaciones activa · "+state.app_interface:"Captura por proceso no activa. Los datos anteriores se conservan.");
 const percentage=state.budget_percent;put("budget-badge",percentage===null?"Sin límite":nf.format(percentage)+"% utilizado");$("budget-bar").value=Math.min(100,percentage||0);put("budget-used",bytes(total(month))+" usados");put("budget-total",c.budget_gb?bytes(c.budget_gb*1e9)+" límite":"Sin límite");
 let warning=state.error||(!iface?"La interfaz seleccionada no está disponible.":null);if(percentage!==null&&percentage>=c.warning)warning="Aviso: has usado "+nf.format(percentage)+"% de tu presupuesto mensual.";
 if(warning)put("banner",warning);show("banner",!!warning);
 put("history-today",bytes(total(today)));put("history-month",bytes(total(month)));put("history-total",bytes(total(state.totals.total)));
 put("capture-title",state.capture.active?"Captura de aplicaciones activa":"Activa la captura de aplicaciones");
-put("capture-description",state.capture.active?"Se está registrando el tráfico TCP/UDP por proceso.":"Para registrar tráfico por proceso, ejecuta el comando en tu terminal.");
-put("capture-command","vigia capture"+(state.selected&&/^[A-Za-z0-9_.:@-]+$/.test(state.selected)&&!state.selected.startsWith("-")?" --interface "+state.selected:""));
+put("capture-description",state.capture.active?"Se está registrando el tráfico TCP/UDP por proceso.":state.capture_control?.message||"Inicia la captura y autoriza el acceso en el diálogo del sistema.");
+put("capture-command","wiregauge capture"+(state.app_interface&&/^[A-Za-z0-9_.:@-]+$/.test(state.app_interface)&&!state.app_interface.startsWith("-")?" --interface "+state.app_interface:""));
+put("capture-target","Interfaz de atribución: "+(state.app_interface||"Selecciona un túnel")+(state.app_interface!==state.selected?" · consumo físico separado":""));
+const ctl=state.capture_control||{};$( "start-capture").disabled=!ctl.available||!state.app_interface||["active","starting","stopping"].includes(ctl.phase)||state.capture.active;$( "stop-capture").disabled=!["active","starting"].includes(ctl.phase);
+if(!ctl.available&&!state.capture.active)put("capture-description","Instala el componente con ./install.sh --capture-support para iniciar desde la ventana.");
+renderVpn();
 put("footer-status","Datos locales · "+new Date(state.now*1000).toLocaleTimeString("es-ES"));
 if(currentView==="applications"){if($("period").value==="today"){appRows=state.apps||[]}renderAppTable()}
 if(currentView==="interfaces")renderInterfaces();
@@ -41,8 +45,8 @@ if(currentView==="history"&&$("history-days").value==="30"){daysRows=state.histo
 if(!settingsLoaded&&currentView==="settings")syncSettings();
 }
 function renderGeo(){const d=state.geo||{};put("public-ip",d.ip||"Sin consultar");put("country",d.error||([d.country,d.city].filter(Boolean).join(" · ")||"País no identificado"));put("isp",d.isp||"—");if(d.checked&&!d.error)put("country",[d.country,d.city," · "+new Date(d.checked*1000).toLocaleTimeString("es-ES")].filter(Boolean).join(" "))}
-async function poll(){if(refreshing)return;refreshing=true;try{const fresh=await request("api/state");state=fresh;const changed=lastIface!==fresh.selected;lastIface=fresh.selected;renderState();if(changed){if(graphPaused){graphPaused=false;pausedSeries=null;$("pause").textContent="Pausar gráfica";$("pause").setAttribute("aria-pressed","false")}if(currentView==="applications")loadApps();if(currentView==="history")loadHistory();}}catch(e){put("health","Servicio no disponible");$("health").classList.add("offline");put("banner","No se puede leer el colector local. Los últimos datos siguen visibles.");show("banner",true)}finally{refreshing=false}}
-function cell(tr,txt){tr.append(element("td","",txt))}
+async function poll(){if(refreshing)return;refreshing=true;try{const fresh=await request("api/state");state=fresh;const key=fresh.selected+"|"+fresh.app_interface;const changed=lastIface!==key;lastIface=key;renderState();if(changed){if(graphPaused){graphPaused=false;pausedSeries=null;$("pause").textContent="Pausar gráfica";$("pause").setAttribute("aria-pressed","false")}if(currentView==="applications")loadApps();if(currentView==="history")loadHistory();}}catch(e){put("health","Servicio no disponible");$("health").classList.add("offline");put("banner","No se puede leer el colector local. Los últimos datos siguen visibles.");show("banner",true)}finally{refreshing=false}}
+function cell(tr,txt){const td=element("td","",txt);td.title=String(txt);tr.append(td)}
 function emptyTable(body,cols,text){const row=element("tr"),td=element("td","empty",text);td.colSpan=cols;row.append(td);body.append(row)}
 function renderAppTable(){const tbody=$("apps-body");tbody.replaceChildren();const needle=$("app-search").value.toLowerCase();const live=new Map((state?.capture?.live||[]).map(a=>[a.app,a]));const rows=appRows.filter(a=>a.app.toLowerCase().includes(needle));if(!rows.length){emptyTable(tbody,6,needle?"Sin resultados":"No hay datos de aplicaciones en este periodo.");return}
 for(const a of rows){const tr=element("tr"),l=live.get(a.app);cell(tr,a.app);cell(tr,l?speed(l.rx_rate):"—");cell(tr,l?speed(l.tx_rate):"—");cell(tr,bytes(a.rx));cell(tr,bytes(a.tx));cell(tr,bytes(total(a)));tbody.append(tr)}}
@@ -62,4 +66,54 @@ $("settings-form").addEventListener("submit",async e=>{e.preventDefault();try{aw
 $("diagnostic").addEventListener("click",async()=>{const b=$("diagnostic");b.disabled=true;put("diagnostic-result","Midiendo…");try{const d=await request("api/diagnostics",{});put("diagnostic-result",d.error||("Gateway "+d.gateway+" · Latencia media: "+(d.latency_ms===null?"sin respuesta":nf.format(d.latency_ms)+" ms")+" · Pérdida: "+nf.format(d.loss_percent)+"%"))}catch{put("diagnostic-result","No se pudo realizar la prueba.")}finally{b.disabled=false}});
 document.querySelectorAll("[data-range]").forEach(b=>b.addEventListener("click",()=>{liveRange=Number(b.dataset.range);document.querySelectorAll("[data-range]").forEach(x=>{x.classList.toggle("active",x===b);x.setAttribute("aria-pressed",x===b?"true":"false")});if(state)drawLive()}));
 $("pause").addEventListener("click",()=>{graphPaused=!graphPaused;pausedSeries=graphPaused?(state?.series||[]).map(x=>({...x})):null;$("pause").textContent=graphPaused?"Reanudar gráfica":"Pausar gráfica";$("pause").setAttribute("aria-pressed",graphPaused?"true":"false");if(state){if(!graphPaused)renderState();else drawLive()}});
+let vpnData=null,worldLoaded=false,vpnBusy=false;
+function markMap(){
+    const selected=$("vpn-country").value,verified=state?.geo?.code;
+    const map=$("world-map");const markerKey=selected+"|"+verified;
+    if(map.dataset.markerKey!==markerKey){map.dataset.markerKey=markerKey;
+    $("world-map").querySelectorAll("[data-code]").forEach(p=>{
+        p.classList.toggle("target",p.dataset.code===selected);
+        p.classList.toggle("verified",p.dataset.code===verified);
+        p.setAttribute("aria-pressed",p.dataset.code===selected?"true":"false");
+    });}
+    $("vpn-connect").disabled=vpnBusy||!vpnData?.available||!selected||!$("vpn-paid").checked;
+    $("vpn-fastest").disabled=vpnBusy||!vpnData?.available;
+}
+function renderVpn(){
+    if(!state)return;
+    put("vpn-tunnel",(state.tunnels||[]).join(", ")||"No detectado");
+    put("vpn-current-country",state.geo?.country||"Sin verificar");markMap();
+}
+async function loadVpn(){
+    try {
+        vpnData=await request("api/vpn");put("vpn-cli-status",vpnData.available?"CLI detectada":"CLI no instalada");
+        if(!worldLoaded){
+            const rows=await request("world.json");let names;try{names=new Intl.DisplayNames(["es"],{type:"region"})}catch{}
+            const countries=rows.map(x=>({...x,label:names?.of(x.code)||x.name})).sort((a,b)=>a.label.localeCompare(b.label,"es"));
+            const root=$("world-map");
+            for(const r of countries){
+                const shape=r.path?svg("path",{d:r.path,"fill-rule":"evenodd"}):svg("circle",{cx:r.point[0],cy:r.point[1],r:3});
+                shape.setAttribute("class","country-shape");shape.dataset.code=r.code;
+                // The select is the keyboard-accessible equivalent; map shapes are pointer targets.
+                shape.setAttribute("aria-label",r.label);const tip=svg("title",{});tip.textContent=r.label;shape.append(tip);
+                shape.addEventListener("click",()=>{$("vpn-country").value=r.code;markMap()});
+                root.append(shape);
+                const option=element("option","",r.label+" ("+r.code+")");option.value=r.code;$("vpn-country").append(option);
+            }worldLoaded=true;$("world-map").dataset.markerKey="";
+        }
+        renderVpn();
+    }catch(e){put("vpn-result",e.message)}
+}
+async function vpnConnect(mode){
+    const country=$("vpn-country").value;
+    if(!window.confirm(mode==="country"?"¿Solicitar a Proton la conexión a "+country+"? Puede interrumpir temporalmente Internet.":"¿Solicitar a Proton la conexión recomendada? Puede interrumpir temporalmente Internet."))return;
+    vpnBusy=true;markMap();put("vpn-result","Solicitando conexión al cliente oficial…");
+    try{const r=await request("api/vpn/connect",mode==="country"?{mode,country,paid:$("vpn-paid").checked}:{mode});put("vpn-result",r.error||r.message);await poll()}catch(e){put("vpn-result",e.message)}finally{vpnBusy=false;markMap()}
+}
+$("vpn-country").addEventListener("change",markMap);$("vpn-paid").addEventListener("change",markMap);
+$("vpn-refresh").addEventListener("click",loadVpn);$("vpn-connect").addEventListener("click",()=>vpnConnect("country"));
+$("vpn-fastest").addEventListener("click",()=>vpnConnect("fastest"));
+$("vpn-check-ip").addEventListener("click",async()=>{const b=$("vpn-check-ip");b.disabled=true;try{const d=await request("api/geo",{});if(state){state.geo=d;renderGeo();renderVpn()}put("vpn-result",d.error||"País verificado: "+d.country)}catch(e){put("vpn-result",e.message)}finally{b.disabled=false}});
+$("start-capture").addEventListener("click",async()=>{try{const r=await request("api/capture/start",{});toast(r.error||"Autoriza el diálogo de permisos.");await poll()}catch(e){toast(e.message)}});
+$("stop-capture").addEventListener("click",async()=>{try{await request("api/capture/stop",{});await poll()}catch(e){toast(e.message)}});
 poll();setInterval(poll,1500);

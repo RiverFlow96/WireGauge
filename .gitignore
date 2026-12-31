@@ -10,3 +10,5 @@ session.json
 test-artifacts/
 desktop/target/
 desktop/gen/
+
+native/target/

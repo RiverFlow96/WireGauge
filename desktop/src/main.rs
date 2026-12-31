@@ -35,8 +35,8 @@ fn export_prefix(url: &Url, base: &Url) -> Option<&'static str> {
         return None;
     }
     match url.path().strip_prefix(base.path())? {
-        "api/export" => Some("vigia-historial"),
-        "api/export-apps" => Some("vigia-aplicaciones"),
+        "api/export" => Some("wiregauge-historial"),
+        "api/export-apps" => Some("wiregauge-aplicaciones"),
         _ => None,
     }
 }
@@ -51,10 +51,10 @@ fn unused_path(directory: &Path, prefix: &str) -> Option<PathBuf> {
 }
 
 fn main() {
-    let raw = match env::var("VIGIA_DASHBOARD_URL") {
+    let raw = match env::var("WIREGAUGE_DASHBOARD_URL") {
         Ok(v) => v,
         Err(_) => {
-            eprintln!("Inicia Vigía mediante el launcher o 'vigia open'.");
+            eprintln!("Inicia WireGauge mediante el launcher o 'wiregauge open'.");
             std::process::exit(2)
         }
     };
@@ -68,7 +68,7 @@ fn main() {
             let download_base = base.clone();
             let download_dir = app.path().download_dir().ok();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(base.clone()))
-                .title("Vigía · Monitor de red")
+                .title("WireGauge · Monitor de red")
                 .inner_size(1320.0, 840.0)
                 .min_inner_size(760.0, 540.0)
                 .center()
@@ -96,7 +96,7 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("No se pudo iniciar la ventana nativa de Vigía");
+        .expect("No se pudo iniciar la ventana nativa de WireGauge");
 }
 
 #[cfg(test)]
@@ -114,7 +114,7 @@ mod tests {
         assert!(within_dashboard(&base.join("api/state").unwrap(), &base));
         assert!(!within_dashboard(&"http://127.0.0.1:9999/".parse().unwrap(), &base));
         assert!(!within_dashboard(&base.join("../").unwrap(), &base));
-        assert_eq!(export_prefix(&base.join("api/export-apps?period=today").unwrap(), &base), Some("vigia-aplicaciones"));
+        assert_eq!(export_prefix(&base.join("api/export-apps?period=today").unwrap(), &base), Some("wiregauge-aplicaciones"));
         assert_eq!(export_prefix(&base.join("api/state").unwrap(), &base), None);
     }
 }

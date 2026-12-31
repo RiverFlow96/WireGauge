@@ -1,5 +1,6 @@
 """Linux counter readers and NetHogs trace accounting. No privileged code."""
 from __future__ import annotations
+import hashlib
 import ipaddress
 import json
 import os
@@ -46,15 +47,19 @@ def get_text(path, default=""):
     except (OSError, ValueError):
         return default
 
-def interface_kind(name, sysdir):
+def interface_kind(name, sysdir, link_kind=None):
     if name == "lo": return "loopback"
+    if link_kind=="dummy" or any(x in name.lower() for x in ("killintrf","leakintrf","killswitch")):return "virtual"
+    if link_kind in ("tun","wireguard","ovpn","tap","ipip","sit","gre","gretap"):return "tunnel"
     if (sysdir/"wireless").exists() or name.startswith(("wl","wlan")): return "wifi"
-    if name.startswith(("tun","tap","wg","proton","ppp","tailscale","zt","vpn")): return "tunnel"
+    if name.startswith(("tun","tap","wg","proton","pvpn","ppp","tailscale","zt","vpn")): return "tunnel"
     if (sysdir/"device").exists(): return "ethernet"
     return "virtual"
 
 def network_info(counters):
     addrs = run_json(["ip","-j","address","show"])
+    links = {i.get("ifname"):i.get("linkinfo",{}).get("info_kind") for i in run_json(["ip","-j","-d","link","show"])}
+    lookup = run_json(["ip","-j","route","get","1.1.1.1"]) # local route lookup only, no packets
     routes = run_json(["ip","-j","route","show","default"])
     routes6 = run_json(["ip","-j","-6","route","show","default"])
     default = next((i.get("dev") for i in sorted(routes+routes6,key=lambda x:x.get("metric",0)) if i.get("dev") in counters),None)
@@ -63,7 +68,7 @@ def network_info(counters):
     for name, counts in counters.items():
         sysdir = Path("/sys/class/net")/name
         item = by_name.get(name,{})
-        kind = interface_kind(name,sysdir)
+        kind = interface_kind(name,sysdir,links.get(name))
         speed = get_text(sysdir/"speed")
         all_if.append(dict(name=name,kind=kind,state=get_text(sysdir/"operstate","unknown"),
             mac=get_text(sysdir/"address"),mtu=item.get("mtu"),link_mbps=int(speed) if speed.isdecimal() else None,
@@ -77,7 +82,17 @@ def network_info(counters):
     default = physical or default or next((i["name"] for i in all_if if i["name"]!="lo" and i["state"] in ("up","unknown")),None)
     return {"interfaces":all_if,"recommended":default,
             "tunnels":[i["name"] for i in all_if if i["kind"]=="tunnel" and i["state"] in ("up","unknown")],
+            "route_device":lookup[0].get("dev") if lookup else None,
             "dns": [l.split()[1] for l in get_text(Path("/etc/resolv.conf")).splitlines() if l.startswith("nameserver ") and len(l.split())>1]}
+
+def application_label(value):
+    """Keep executable name, never command arguments (which may contain secrets)."""
+    if not isinstance(value,str) or not value.strip():return "Sin atribuir"
+    if value=="Sin atribuir" or value.startswith("unknown"):return "Sin atribuir"
+    words=value.replace("\0"," ").split(maxsplit=1)
+    if not words:return "Sin atribuir"
+    first=words[0]
+    return (Path(first).name or "Sin atribuir")[:128]
 
 def parse_trace(line):
     """NetHogs trace -v 2: executable/PID/UID tab sent bytes tab received bytes."""
@@ -92,9 +107,9 @@ def parse_trace(line):
         if min(rx,tx)<0: return None
     except (ValueError,OverflowError):
         return None
-    app=Path(name).name or "unknown"
+    app=application_label(name)
     if name.startswith("unknown") or pid=="0": app="Sin atribuir"
-    return {"key":parts[0],"app":app[:128],"pid":int(pid),"uid":int(uid),"rx":rx,"tx":tx}
+    return {"key":hashlib.blake2s(parts[0].encode()).hexdigest(),"app":app[:128],"pid":int(pid),"uid":int(uid),"rx":rx,"tx":tx}
 
 class TraceAccounting:
     def __init__(self):

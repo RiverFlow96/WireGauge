@@ -3,7 +3,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
-from vigia.__main__ import open_app, directory
+from wiregauge.__main__ import open_app, directory
 
 ROOT=Path(__file__).resolve().parents[1]
 class IDs(HTMLParser):
@@ -13,15 +13,15 @@ class IDs(HTMLParser):
 
 class DesktopTests(unittest.TestCase):
     def test_no_browser_fallback(self):
-        with patch("vigia.__main__.desktop_binary",return_value=None),patch("vigia.__main__.ensure_service") as svc:
+        with patch("wiregauge.__main__.desktop_binary",return_value=None),patch("wiregauge.__main__.ensure_service") as svc:
             with self.assertRaisesRegex(SystemExit,"No se abrirá ningún navegador"):open_app(SimpleNamespace(gtk=False))
             svc.assert_not_called()
     def test_native_exec_environment(self):
-        with patch("vigia.__main__.desktop_binary",return_value=Path("/test/vigia-desktop")),patch("vigia.__main__.ensure_service",return_value={"url":"http://127.0.0.1:1234/test/"}),patch("vigia.__main__.os.execve") as execute:
+        with patch("wiregauge.__main__.desktop_binary",return_value=Path("/test/wiregauge-desktop")),patch("wiregauge.__main__.ensure_service",return_value={"url":"http://127.0.0.1:1234/test/"}),patch("wiregauge.__main__.os.execve") as execute:
             open_app(SimpleNamespace(gtk=False))
             args=execute.call_args.args
-            self.assertEqual(args[1],["/test/vigia-desktop"])
-            self.assertEqual(args[2]["VIGIA_DASHBOARD_URL"],"http://127.0.0.1:1234/test/")
+            self.assertEqual(args[1],["/test/wiregauge-desktop"])
+            self.assertEqual(args[2]["WIREGAUGE_DASHBOARD_URL"],"http://127.0.0.1:1234/test/")
     def test_legacy_history_reused(self):
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,{"XDG_DATA_HOME":d}):
             prior=Path(d)/"flownet";prior.mkdir()
@@ -29,7 +29,7 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(directory(),prior);self.assertEqual(data.read_bytes(),b"unchanged")
     def test_new_data_dir(self):
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,{"XDG_DATA_HOME":d}):
-            self.assertEqual(directory(),Path(d)/"vigia")
+            self.assertEqual(directory(),Path(d)/"wiregauge")
     def test_desktop_declares_no_ipc_capability(self):
         cfg=json.loads((ROOT/"desktop/tauri.conf.json").read_text())
         self.assertEqual(cfg["app"]["windows"],[])
@@ -37,11 +37,21 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(cfg["app"]["security"]["capabilities"],[])
     def test_unique_dom_ids_and_js_references(self):
         import re
-        parser=IDs();parser.feed((ROOT/"vigia/static/index.html").read_text())
+        parser=IDs();parser.feed((ROOT/"wiregauge/static/index.html").read_text())
         self.assertEqual(len(parser.ids),len(set(parser.ids)))
-        js=(ROOT/"vigia/static/app.js").read_text()
+        js=(ROOT/"wiregauge/static/app.js").read_text()
         ids=set(re.findall(r'\$\("([^"]+)"\)',js))
         self.assertFalse(ids-set(parser.ids),f"Missing IDs: {ids-set(parser.ids)}")
+    def test_tables_bounded(self):
+        css=(ROOT/"wiregauge/static/style.css").read_text()
+        self.assertIn(".table-scroll table{table-layout:fixed;width:100%",css)
+        self.assertIn("text-overflow:ellipsis",css)
+        self.assertIn("#applications th:first-child{width:30%}",css)
+    def test_vigia_history_reused(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,{"XDG_DATA_HOME":d}):
+            prior=Path(d)/"vigia";prior.mkdir()
+            data=prior/"traffic.sqlite3";data.write_bytes(b"preserved")
+            self.assertEqual(directory(),prior);self.assertEqual(data.read_bytes(),b"preserved")
     def test_css_contrast(self):
         def lum(hexcode):
             vals=[int(hexcode[i:i+2],16)/255 for i in (1,3,5)]

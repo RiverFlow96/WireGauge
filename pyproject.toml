@@ -3,8 +3,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "vigia-linux"
-version = "0.2.0"
+name = "wiregauge-linux"
+version = "0.3.0"
 description = "Monitor local de red para Linux: tráfico, aplicaciones e historial"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,7 +12,10 @@ license = {text = "MIT"}
 dependencies = []
 
 [project.scripts]
-vigia = "vigia.__main__:main"
+wiregauge = "wiregauge.__main__:main"
+
+[tool.setuptools]
+packages = ["wiregauge"]
 
 [tool.setuptools.package-data]
-vigia = ["static/*"]
+wiregauge = ["static/*"]

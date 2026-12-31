@@ -1,6 +1,6 @@
 import tempfile, unittest
 from pathlib import Path
-from vigia.core import read_counters,counter_delta,parse_trace,TraceAccounting,nethogs_command
+from wiregauge.core import read_counters,counter_delta,parse_trace,TraceAccounting,nethogs_command
 
 class CoreTests(unittest.TestCase):
     def test_proc_reader(self):
@@ -11,6 +11,9 @@ class CoreTests(unittest.TestCase):
     def test_negative_counter_delta(self):self.assertEqual(counter_delta(9999,1),0)
     def test_positive_counter_delta(self):self.assertEqual(counter_delta(11,20),9)
     def test_parser(self):self.assertEqual(parse_trace("/usr/bin/firefox/12/1000\t100\t200")["rx"],200)
+    def test_command_arguments_not_recorded(self):
+        r=parse_trace("/usr/bin/chromium --flag=secret /dev/dri/renderD128/15/1000\t10\t20")
+        self.assertEqual(r["app"],"chromium")
     def test_parser_unknown(self):self.assertEqual(parse_trace("unknown TCP/0/0\t10\t20")["app"],"Sin atribuir")
     def test_invalid_row(self):
         for line in ["Refreshing:","abc\tNaN\t1","abc\t-1\t1","abc\tinf\t1","abc"]:

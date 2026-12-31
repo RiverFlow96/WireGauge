@@ -9,15 +9,16 @@ import time
 import urllib.error
 import urllib.request
 from collections import deque
-from .core import read_counters,counter_delta,network_info,local_connections,ping_gateway
+from .capture import attribution_interface
+from .core import application_label,read_counters,counter_delta,network_info,local_connections,ping_gateway
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None
 
 class Monitor:
-    def __init__(self,store,counters=read_counters,info=network_info):
-        self.store=store; self.counters=counters; self.info=info
+    def __init__(self,store,counters=read_counters,info=network_info,native=None):
+        self.store=store; self.counters=counters; self.info=info; self.native=native; self.capture_manager=None
         self.lock=threading.RLock(); self.stop=threading.Event()
         self.previous={}; self.prev_time=None; self.net={}; self.last_info=0
         self.current={}; self.series={}; self.capture={}; self.geo={}
@@ -26,24 +27,36 @@ class Monitor:
     def sample(self,wall=None,now=None):
         wall=time.time() if wall is None else wall
         now=time.monotonic() if now is None else now
-        current=self.counters()
-        with self.lock:
+        if self.native:
+            current,records,elapsed=self.native.sample()
+        else:
+            current=self.counters()
             elapsed=now-self.prev_time if self.prev_time is not None else None
             records=[]
             if elapsed is not None and elapsed>0:
                 for name,raw in current.items():
                     old=self.previous.get(name)
-                    if old is None: continue
-                    rx=counter_delta(old["rx"],raw["rx"]); tx=counter_delta(old["tx"],raw["tx"])
+                    if old is not None:
+                        records.append((name,counter_delta(old["rx"],raw["rx"]),counter_delta(old["tx"],raw["tx"])))
+        with self.lock:
+            self.store.add_traffic(records,wall)
+            if elapsed and elapsed>0:
+                for name,rx,tx in records:
                     rates={"ts":wall,"rx":rx/elapsed,"tx":tx/elapsed}
                     self.series.setdefault(name,deque(maxlen=120)).append(rates)
-                    records.append((name,rx,tx))
-            self.store.add_traffic(records,wall)
+            # Removed interfaces and first samples must not display stale rates.
+            if self.native:
+                for name in set(self.series)-{r[0] for r in records}:
+                    self.series.pop(name,None)
+            else:
+                for name in set(self.series)-set(current):
+                    self.series.pop(name,None)
             self.previous=current; self.prev_time=now; self.current=current
             if now-self.last_info>10 or not self.net or set(current)!=set(i["name"] for i in self.net["interfaces"]):
                 self.net=self.info(current); self.last_info=now
             if wall-self.last_prune>86400: self.store.prune(wall); self.last_prune=wall
             self.last_sample=wall; self.error=None
+            if self.capture_manager:self.capture_manager.reconcile(self.app_interface())
 
     def loop(self):
         while not self.stop.is_set():
@@ -56,20 +69,24 @@ class Monitor:
         c=self.store.config()["interface"]
         return c if c!="auto" else self.net.get("recommended")
 
+    def app_interface(self):
+        return attribution_interface(self.selected(),self.net)
+
     def state(self):
         with self.lock:
             cfg=self.store.config(); iface=self.selected(); rates=list(self.series.get(iface,[]))
             totals=self.store.totals(iface or "")
-            capture=self.capture.get(iface,{})
+            app_iface=self.app_interface()
+            capture=self.capture.get(app_iface,{})
             active=bool(capture and time.monotonic()-capture["at"]<8)
-            apps=self.store.apps(iface or "")
+            apps=self.store.apps(app_iface or "")
             budget=cfg["budget_gb"]*1_000_000_000
             for row in self.net.get("interfaces",[]):
                 if row["name"] in self.current: row.update(self.current[row["name"]])
-            return dict(version="0.2.0",started=self.started,now=time.time(),error=self.error or ("Colector sin muestras recientes" if self.last_sample is not None and time.time()-self.last_sample>8 else None),config=cfg,selected=iface,
+            return dict(version="0.3.0",collector="rust" if self.native else "python",started=self.started,now=time.time(),error=self.error or ("Colector sin muestras recientes" if self.last_sample is not None and time.time()-self.last_sample>8 else None),config=cfg,selected=iface,
                 **copy.deepcopy(self.net),live=rates[-1] if rates else {"rx":0,"tx":0,"ts":None},series=rates,
                 totals=totals,history=self.store.history(iface or "",30),minutes=self.store.minutes(iface or "",1),
-                apps=apps,capture={"active":active,"interface":iface,"last":capture.get("wall"),
+                apps=apps,app_interface=app_iface,capture_control=self.capture_manager.state() if self.capture_manager else {"available":False,"phase":"idle"},capture={"active":active,"interface":app_iface,"last":capture.get("wall"),
                 "live":capture.get("rows",[]) if active else []},geo=copy.deepcopy(self.geo),
                 budget_percent=(totals["month"]["rx"]+totals["month"]["tx"])/budget*100 if budget else None)
 
@@ -81,7 +98,7 @@ class Monitor:
         clean=[]
         for r in rows:
             if not isinstance(r,dict) or not isinstance(r.get("app"),str): raise ValueError("Proceso inválido")
-            app=r["app"][:128]
+            app=application_label(r["app"])
             vals=[r.get(k) for k in ("rx","tx","rx_rate","tx_rate")]
             if any(not isinstance(v,(int,float)) or isinstance(v,bool) or not math.isfinite(v) or not 0<=v<=10**15 for v in vals): raise ValueError("Contador inválido")
             clean.append(dict(app=app,rx=int(vals[0]),tx=int(vals[1]),rx_rate=vals[2],tx_rate=vals[3],
@@ -115,7 +132,7 @@ class Monitor:
         with self.lock:
             if self.geo.get("checked") and time.time()-self.geo["checked"]<60: return self.geo
         try:
-            req=urllib.request.Request("https://ipwho.is/?fields=success,ip,country,country_code,city,connection",headers={"User-Agent":"Vigia/0.2"})
+            req=urllib.request.Request("https://ipwho.is/?fields=success,ip,country,country_code,city,connection",headers={"User-Agent":"WireGauge/0.3"})
             with urllib.request.build_opener(NoRedirect).open(req,timeout=7) as response:
                 if response.geturl().split("/")[2]!="ipwho.is": raise ValueError("Redirección inesperada")
                 data=json.loads(response.read(65536))

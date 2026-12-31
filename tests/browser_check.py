@@ -2,9 +2,9 @@
 import os,tempfile,threading,time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from vigia.store import Store
-from vigia.monitor import Monitor
-from vigia.server import make_server
+from wiregauge.store import Store
+from wiregauge.monitor import Monitor
+from wiregauge.server import make_server
 from collections import deque
 
 def main():
@@ -17,6 +17,7 @@ def main():
         for j in range(30):store.add_traffic([("wlan0",32_000_000*(j%5+1),9_000_000)],time.time()-j*86400)
         store.add_traffic([("wlan0",730_000_000,125_000_000)])
         rows=[dict(app="firefox",rx=180000000,tx=32000000,rx_rate=2400000,tx_rate=500000,pids=[123]),dict(app="FreeHand",rx=80000000,tx=10000000,rx_rate=500000,tx_rate=200000,pids=[124])]
+        rows.append(dict(app="x"*128,rx=1200000,tx=5000,rx_rate=1000,tx_rate=5,pids=[125]))
         mon.ingest({"interface":"wlan0","rows":rows})
         mon.series["wlan0"]=deque([{"ts":time.time()-119+i,"rx":100_000+((i*76483)%2200000),"tx":40000+((i*9382)%400000)} for i in range(120)],maxlen=120)
         store.save_config({"budget_gb":10})
@@ -26,16 +27,21 @@ def main():
         url=f"http://127.0.0.1:{server.server_address[1]}/{token}/"
         try:
             with sync_playwright() as p:
-                browser=p.chromium.launch(executable_path=os.environ.get("FLOWNET_TEST_CHROMIUM") or None,args=["--no-sandbox"])
+                browser=p.chromium.launch(executable_path=os.environ.get("WIREGAUGE_TEST_CHROMIUM") or None,args=["--no-sandbox"])
                 page=browser.new_page(viewport={"width":1400,"height":900})
                 errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
                 page.goto(url);page.wait_for_function("document.querySelector('#dl').textContent.includes('bps')")
+                Path("test-artifacts").mkdir(exist_ok=True)
                 page.screenshot(path="test-artifacts/dashboard-fixture.png",full_page=True)
                 assert "wlan0" in page.locator("#active-iface").inner_text()
                 page.get_by_role("button",name="Aplicaciones",exact=True).click();page.wait_for_function("document.querySelector('#apps-body').textContent.includes('firefox')")
+                assert page.evaluate("document.querySelector('#applications .table-scroll').scrollWidth <= document.querySelector('#applications .table-scroll').clientWidth+1")
                 page.locator("#app-search").fill("FreeHand");assert page.locator("#apps-body tr").count()==1
                 page.get_by_role("button",name="Interfaces",exact=True).click();assert page.locator("#interface-grid").inner_text().find("wlan0")>=0
                 page.get_by_role("button",name="Conexiones",exact=True).click();page.wait_for_function("!document.querySelector('#socket-count').textContent.includes('Cargando')")
+                page.get_by_role("button",name="VPN",exact=True).click();page.wait_for_function("document.querySelectorAll('#world-map [data-code]').length>150")
+                page.locator("#vpn-country").select_option("US");assert page.locator('#world-map [data-code="US"]').evaluate("e=>e.classList.contains('target')")
+                page.screenshot(path="test-artifacts/vpn-fixture.png",full_page=True)
                 page.get_by_role("button",name="Historial",exact=True).click();page.wait_for_function("document.querySelectorAll('#history-body tr').length===30")
                 page.locator("#history-days").select_option("7");page.wait_for_function("document.querySelectorAll('#history-body tr').length===7")
                 page.get_by_role("button",name="Ajustes",exact=True).click();page.locator("#theme").select_option("light");page.locator("#budget").fill("25");page.get_by_role("button",name="Guardar ajustes").click();page.wait_for_function("document.documentElement.dataset.theme==='light'")
@@ -46,6 +52,6 @@ def main():
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 assert not errors,errors
                 browser.close()
-                print("Browser smoke: 6 views, search, period, settings, theme, responsive, zero JS exceptions")
+                print("Browser smoke: 7 views, search, period, settings, theme, responsive, zero JS exceptions")
         finally:server.shutdown();server.server_close();t.join();store.db.close()
 if __name__=="__main__":main()

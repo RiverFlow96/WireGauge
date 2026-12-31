@@ -1,8 +1,8 @@
 [package]
-name = "vigia-desktop"
-version = "0.2.0"
+name = "wiregauge-desktop"
+version = "0.3.0"
 edition = "2021"
-description = "Vigía network monitor native Linux desktop shell"
+description = "WireGauge network monitor native Linux desktop shell"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

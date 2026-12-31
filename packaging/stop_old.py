@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 base=Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local/share"))
-for name in ("flownet","vigia"):
+for name in ("flownet","vigia","wiregauge"):
     session=base/name/"session.json"
     try:
         data=json.loads(session.read_text()); pid=data.get("pid")

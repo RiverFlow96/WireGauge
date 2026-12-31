@@ -1,4 +1,4 @@
-# Vigía — sistema de diseño 0.2
+# WireGauge — sistema de diseño 0.2
 ## Design read
 Herramienta de observación de red Linux para personas técnicas; lenguaje sobrio, tablero de instrumentación, denso pero legible. Se aplican selectivamente los principios de Taste Frontend (anti-default, consistencia, contenido sobre adorno); su sección de exclusiones indica que no se deben imponer patrones de landing sobre dashboards. UI/UX Pro Max dirige interacción, accesibilidad, tablas, navegación y datos. Su buscador de paletas no está montado en este entorno: diseño manual con sus reglas verificables, no resultado de búsqueda inventado.
 ## Diales
@@ -13,3 +13,6 @@ Variación 4/10 (estructura predecible), movimiento 2/10 (feedback breve y pausa
 Vista general: gráfico dominante con descarga/subida/pico, controles de 30/60/120 s y pausa; identidad de conexión aparte. Debajo consumos y procesos. Otras vistas presentan tablas y ajustes sin marketing.
 ## Accesibilidad
 Foco visible, navegación semántica, etiquetas accesibles, estado explícito, contraste AA, movimiento reducido, reflujo a 480px, texto sin datos diferenciado de tráfico real nulo. Evitar falsas métricas.
+
+## VPN e interfaz de datos 0.3
+Mapa offline de Natural Earth, selector de países accesible equivalente y estados de conexión explícitos. Las tablas tienen table-layout fijo, overflow local y elipsis; la interfaz física y el túnel están etiquetados por separado. Sin dependencia de mapas externos. La búsqueda de base de datos de la skill no estaba disponible; se usa la guía manual de accesibilidad y densidad de información, sin atribuir un resultado de búsqueda inexistente.

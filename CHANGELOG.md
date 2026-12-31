@@ -1,4 +1,11 @@
 # Changelog
+## 0.3.0 — 2026-12-31
+- Renombrado a **WireGauge**, con datos históricos de Vigía/FlowNet conservados.
+- Colector Rust compilado: lectura del kernel y deltas monotónicos, con protocolo acotado y reinicio limpio. SQLite/API se mantienen temporalmente en Python.
+- Captura sin terminal desde Aplicaciones mediante Polkit y helper fijo root-owned; separación entre adaptador físico y túnel VPN.
+- Mapa mundial offline y solicitud de destinos mediante CLI oficial Proton; no se eluden restricciones de Free.
+- Tablas con columnas fijas adaptables, nombres largos recortados y argumentos de procesos excluidos de nuevos registros y vistas históricas.
+
 ## 0.2.0 — 2026-12-31
 - Nueva identidad **Vigía**, icono radar y rediseño de consola de instrumentación.
 - Ventana Tauri 2 con launcher y sin fallback de navegador; WebKitGTK 4.1.

@@ -8,14 +8,16 @@ from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 from .core import local_connections
 from .monitor import Monitor
+from .vpn import Proton
 
 STATIC=Path(__file__).parent/"static"
 MAX_BODY=1_048_576
 
 def handler_for(monitor,token):
     base="/"+token+"/"
+    proton=Proton()
     class Handler(BaseHTTPRequestHandler):
-        server_version="Vigia/0.2"
+        server_version="WireGauge/0.3"
         def log_message(self,*args): pass
 
         def allowed(self,post=False):
@@ -52,25 +54,26 @@ def handler_for(monitor,token):
             parts=urlsplit(self.path); route=parts.path[len(base):]; q=parse_qs(parts.query)
             try:
                 if route=="api/state": self.send(monitor.state())
-                elif route=="api/health": self.send({"ok":True,"version":"0.2.0"})
+                elif route=="api/vpn": self.send(proton.status())
+                elif route=="api/health": self.send({"ok":True,"version":"0.3.0"})
                 elif route=="api/connections":
                     rows,error=local_connections(); self.send({"rows":rows,"error":error})
                 elif route=="api/apps":
                     period=q.get("period",["today"])[0]
                     if period not in ("today","month","all"): raise ValueError("Periodo inválido")
-                    self.send(monitor.store.apps(monitor.selected() or "",period))
+                    self.send(monitor.store.apps(monitor.app_interface() or "",period))
                 elif route=="api/history":
                     days=min(366,max(1,int(q.get("days",["30"])[0])))
                     self.send(monitor.store.history(monitor.selected() or "",days))
                 elif route=="api/export-apps":
                     period=q.get("period",["today"])[0]
                     if period not in ("today","month","all"): raise ValueError("Periodo inválido")
-                    self.send(monitor.store.apps_csv(monitor.selected() or "",period),"text/csv; charset=utf-8",filename="vigia-aplicaciones.csv")
+                    self.send(monitor.store.apps_csv(monitor.app_interface() or "",period),"text/csv; charset=utf-8",filename="wiregauge-aplicaciones.csv")
                 elif route=="api/export":
-                    self.send(monitor.store.csv(monitor.selected() or "",366),"text/csv; charset=utf-8",filename="vigia-historial.csv")
-                elif route in ("","index.html","app.js","style.css","icon.svg"):
+                    self.send(monitor.store.csv(monitor.selected() or "",366),"text/csv; charset=utf-8",filename="wiregauge-historial.csv")
+                elif route in ("","index.html","app.js","style.css","icon.svg","world.json"):
                     name=route or "index.html"
-                    kind={"index.html":"text/html; charset=utf-8","app.js":"text/javascript; charset=utf-8","style.css":"text/css; charset=utf-8","icon.svg":"image/svg+xml"}[name]
+                    kind={"index.html":"text/html; charset=utf-8","app.js":"text/javascript; charset=utf-8","style.css":"text/css; charset=utf-8","icon.svg":"image/svg+xml","world.json":"application/json; charset=utf-8"}[name]
                     self.send((STATIC/name).read_bytes(),kind)
                 else:self.send_error(404)
             except (ValueError,TypeError) as e:self.send({"error":str(e)},status=400)
@@ -87,9 +90,18 @@ def handler_for(monitor,token):
                 if route=="api/config":self.send(monitor.configure(data))
                 elif route=="api/geo":self.send(monitor.lookup())
                 elif route=="api/diagnostics":self.send(monitor.diagnostics())
+                elif route=="api/vpn/connect":
+                    result=proton.connect(data)
+                    if result.get("ok"):
+                        with monitor.lock:monitor.geo={}
+                    self.send(result)
+                elif route=="api/capture/start":
+                    self.send(monitor.capture_manager.start() if monitor.capture_manager else {"error":"Captura de escritorio no disponible"})
+                elif route=="api/capture/stop":
+                    self.send(monitor.capture_manager.stop() if monitor.capture_manager else {"error":"Captura de escritorio no disponible"})
                 elif route=="api/ingest":
                     # Ingest is CLI-only; a distinct secret is never exposed to the UI.
-                    if self.headers.get("X-Vigia-Capture")!=self.server.capture_token:
+                    if self.headers.get("X-WireGauge-Capture")!=self.server.capture_token:
                         self.send_error(403);return
                     monitor.ingest(data);self.send({"ok":True})
                 else:self.send_error(404)
