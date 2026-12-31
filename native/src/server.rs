@@ -17,7 +17,7 @@ pub struct Api{
  pub monitor:Arc<Mutex<Monitor>>,pub capture:CaptureManager,
  token:String,capture_token:String,host:String,
  pub stop:AtomicBool,proton_busy:AtomicBool,update:Mutex<Value>,update_busy:AtomicBool,geo_busy:AtomicBool,
- #[cfg(target_os="linux")]source_update:Option<Mutex<crate::updater::SourceUpdater>>,
+ #[cfg(target_os="linux")]source_update:Option<Mutex<crate::updater::DesktopUpdater>>,
 }
 fn secret()->Result<String,String>{
  let mut bytes=[0u8;32];getrandom::fill(&mut bytes).map_err(|_|"No se pudo crear clave de sesión")?;
@@ -26,7 +26,7 @@ fn secret()->Result<String,String>{
 impl Api{
  pub fn new(monitor:Arc<Mutex<Monitor>>,port:u16)->Result<Self,String>{
   Ok(Self{capture:CaptureManager::new(monitor.clone()),monitor,token:secret()?,capture_token:secret()?,host:format!("127.0.0.1:{port}"),stop:AtomicBool::new(false),proton_busy:AtomicBool::new(false),update:Mutex::new(operations::update_status()),update_busy:AtomicBool::new(false),geo_busy:AtomicBool::new(false),
-   #[cfg(target_os="linux")]source_update:crate::updater::SourceUpdater::enabled().then(||Mutex::new(crate::updater::SourceUpdater::new()))})
+   #[cfg(target_os="linux")]source_update:crate::updater::DesktopUpdater::detect().map(Mutex::new)})
  }
  fn update_status(&self)->Result<Value,String>{
    #[cfg(target_os="linux")]if let Some(updater)=&self.source_update{return Ok(updater.lock().map_err(|_|"Actualización no disponible")?.status())}
@@ -42,7 +42,7 @@ impl Api{
    #[cfg(target_os="linux")]if let Some(updater)=&self.source_update{
      if self.update_busy.swap(true,Ordering::AcqRel){return Err("Actualización en curso".into())}
      struct Reset<'a>(&'a AtomicBool);impl Drop for Reset<'_>{fn drop(&mut self){self.0.store(false,Ordering::Release)}}let _guard=Reset(&self.update_busy);
-     let target=data["version"].as_str().ok_or("Versión inválida")?;return updater.lock().map_err(|_|"Actualización no disponible")?.stage(target,data["confirm"].as_bool()==Some(true))
+     let target=data["version"].as_str().ok_or("Versión inválida")?;return updater.lock().map_err(|_|"Actualización no disponible")?.stage(target,data["confirm"].as_bool()==Some(true),data["confirm_full"].as_bool()==Some(true))
    }
    let _=data;
    Err("Las versiones instalables se descargan manualmente desde GitHub; no se ejecutan automáticamente.".into())

@@ -15,6 +15,7 @@ const MAX_BUNDLE:usize=100*1024*1024;
 const MAX_EXPANDED:u64=200*1024*1024;
 const MAX_META:usize=64*1024;
 const MAX_RELEASE_JSON:usize=512*1024;
+mod differential;
 const REQUIRED:[&str;3]=["wiregauge-backend","wiregauge-desktop","icon.svg"];
 fn uid()->u32{unsafe{libc::geteuid()}}
 fn fail<T>(text:&str)->Result<T>{Err(text.into())}
@@ -159,9 +160,9 @@ fn rename(a:&Path,b:&Path,flags:u32)->Result<()>{
 fn no_replace(a:&Path,b:&Path)->Result<()>{rename(a,b,libc::RENAME_NOREPLACE)}
 fn exchange(a:&Path,b:&Path)->Result<()>{rename(a,b,libc::RENAME_EXCHANGE)}
 
-pub struct SourceUpdater{root:Option<PathBuf>,key:Option<PathBuf>,result:Value}
+pub struct SourceUpdater{root:Option<PathBuf>,key:Option<PathBuf>,result:Value,plan:Option<differential::SourcePlan>}
 impl SourceUpdater{
-    pub fn new()->Self{Self{root:base().ok().map(|p|p.join("wiregauge-updates")),key:cfg_dir().ok().map(|p|p.join("update-public.pem")),result:json!({"status":"idle","message":"Consulta manual del canal estable.","available":null})}}
+    pub fn new()->Self{Self{root:base().ok().map(|p|p.join("wiregauge-updates")),key:cfg_dir().ok().map(|p|p.join("update-public.pem")),result:json!({"status":"idle","message":"Consulta manual del canal estable.","available":null}),plan:None}}
     pub fn enabled()->bool{
         let Ok(expected)=base().and_then(|p|p.join("wiregauge-app/wiregauge-backend").canonicalize().map_err(|_|"Instalación no encontrada".into()))else{return false};
         env::current_exe().ok().and_then(|p|p.canonicalize().ok()).is_some_and(|p|p==expected)
@@ -179,8 +180,19 @@ impl SourceUpdater{
         let expected=urls(target,machine)?;
         let assets=release["assets"].as_array().ok_or("Publicación inválida.")?;
         let signed=expected.iter().all(|url|assets.iter().any(|a|a["state"]=="uploaded"&&a["browser_download_url"].as_str()==Some(url.as_str())));
+        self.plan=None;
+        let differential_urls=differential::source_metadata_urls(target,machine)?;
+        let delta_present=differential_urls.iter().any(|url|differential::listed(assets,url).is_some());
+        if new&&delta_present&&self.key.as_deref().is_some_and(|p|key(p).is_ok()){
+            if !differential_urls.iter().all(|url|differential::listed(assets,url).is_some()){return fail("Publicación diferencial incompleta.")}
+            let root=self.root.as_ref().ok_or("Almacenamiento local no disponible.")?;
+            let dir=root.parent().ok_or("Almacenamiento local no disponible.")?.join("wiregauge-app");
+            let plan=differential::plan_source(fetch(&differential_urls[0],MAX_META)?,fetch(&differential_urls[1],4096)?,
+                self.key.as_deref().ok_or("Falta clave pública.")?,target,machine,&dir,Some(assets))?;
+            self.result=plan.result(target);self.plan=Some(plan);return Ok(())
+        }
         if !new{self.result=installer;}
-        else if !signed{
+        else if !signed&&!delta_present{
             // Official AppImage is an explicitly manual alternative, never staged
             // as a signed source upgrade. Always disclose the actual release.
             if installer["status"]=="installer"{
@@ -196,16 +208,30 @@ impl SourceUpdater{
                 self.result=installer;
             }else{self.result=json!({"status":"untrusted","message":"Hay una versión más reciente, pero falta una clave pública de confianza. Descarga bloqueada.","available":target,"latest":target});}
         }
-        else{self.result=json!({"status":"available","message":"Hay una actualización disponible. Se descargará solo con tu confirmación.","available":target,"latest":target});}
+        else{
+            let size=differential::listed(assets,&expected[2]);
+            self.result=json!({"status":"full_available","mode":"full","message":"No hay paquete diferencial; el ZIP completo requiere confirmación explícita.","available":target,"latest":target,"download_bytes":size,"reuse_bytes":0,"full_required":true});
+        }
         Ok(())
     }
     pub fn check(&mut self)->Value{
+        self.plan=None;
         if let Err(e)=fetch(LATEST,MAX_RELEASE_JSON).and_then(|bytes|serde_json::from_slice(&bytes).map_err(|_|"Respuesta del canal inválida.".to_string())).and_then(|release|self.check_release(release)){
             self.result=json!({"status":"error","message":e,"available":null,"latest":null});
         }self.status()
     }
-    pub fn stage(&mut self,target:&str,confirm:bool)->Result<Value>{
-        if !confirm||self.result["status"]!="available"||self.result["available"]!=target{return fail("Consulta la versión y confirma la descarga primero.")}
+    pub fn stage(&mut self,target:&str,confirm:bool,allow_full:bool)->Result<Value>{
+        if !confirm||self.result["available"]!=target{return fail("Consulta la versión y confirma la descarga primero.")}
+        if self.result["status"]=="available"{
+            if version(target)?<=version(CURRENT)?{return fail("No se permiten versiones anteriores.")}
+            let plan=self.plan.as_ref().ok_or("Busca actualizaciones de nuevo.")?;
+            let root=self.root.as_ref().ok_or("Almacenamiento local no disponible.")?;
+            let dir=root.parent().ok_or("Almacenamiento local no disponible.")?.join("wiregauge-app");
+            let ready=differential::stage_source(plan,self.key.as_deref().ok_or("Falta clave pública.")?,&dir,root,target,arch()?,allow_full,fetch)?;
+            self.result=json!({"status":"staged","mode":"delta","available":target,"latest":target,"message":"Archivos diferenciales verificados y preparados. Todavía no se han instalado.","stage":ready.to_string_lossy()});
+            self.plan=None;return Ok(self.status())
+        }
+        if self.result["status"]!="full_available"||!allow_full{return fail("El paquete completo requiere una confirmación explícita.")}
         if version(target)?<=version(CURRENT)?{return fail("No se permiten versiones anteriores.")}
         let root=self.root.as_ref().ok_or("No se encontró el almacenamiento local.")?;
         let key=self.key.as_ref().ok_or("Falta la clave pública de confianza.")?;
@@ -220,7 +246,7 @@ impl SourceUpdater{
             builder.create(root).map_err(|_|"No se pudo crear el directorio de actualización.")?;
         }
         verify_dir(root,true)?;
-        let work=tempfile::Builder::new().prefix(".staging-").tempdir_in(root).map_err(|_|"No se pudo crear el directorio temporal.")?;
+        let work=tempfile::Builder::new().permissions(fs::Permissions::from_mode(0o700)).prefix(".staging-").tempdir_in(root).map_err(|_|"No se pudo crear el directorio temporal.")?;
         write_file(&work.path().join("manifest.json"),&raw)?;write_file(&work.path().join("signature.sig"),&sig)?;write_file(&work.path().join("bundle.zip"),&archive)?;
         unpack(&archive,&work.path().join("app"),&m)?;
         sync_dir(work.path())?;
@@ -228,6 +254,59 @@ impl SourceUpdater{
         self.result=json!({"status":"staged","available":target,"latest":target,"message":"Paquete verificado y preparado. Todavía no se ha instalado.","stage":ready.to_string_lossy()});
         Ok(self.status())
     }
+}
+pub struct AppImageUpdater{
+    root:PathBuf,key:PathBuf,image:PathBuf,result:Value,plan:Option<differential::ImagePlan>,
+}
+impl AppImageUpdater{
+    fn detect()->Option<Self>{
+        let image=PathBuf::from(env::var_os("APPIMAGE")?);
+        // This only opens an owned, regular executable with AppImage magic.
+        // No writes to the currently running AppImage are ever performed.
+        differential::open_image(&image).ok()?;
+        Some(Self{root:base().ok()?.join("wiregauge-updates"),key:cfg_dir().ok()?.join("update-public.pem"),
+            image,result:json!({"status":"idle","message":"Consulta diferencial manual AppImage.","available":null}),plan:None})
+    }
+    fn status(&self)->Value{
+        let mut out=self.result.clone();out["current"]=json!(CURRENT);out["channel"]=json!(REPO);
+        out["installer_mode"]=json!(false);out["appimage_mode"]=json!(true);out["trusted_key"]=json!(key(&self.key).is_ok());out
+    }
+    fn check(&mut self)->Value{
+        self.plan=None;
+        let outcome=(||{
+            let release:Value=serde_json::from_slice(&fetch(LATEST,MAX_RELEASE_JSON)?).map_err(|_|"Respuesta del canal inválida.")?;
+            let target=crate::operations::stable_release_version(&release)?;let machine=arch()?;
+            let mut installer=crate::operations::installer_release(&release,CURRENT,"linux",machine)?;
+            let assets=release["assets"].as_array().ok_or("Publicación inválida.")?;
+            if version(target)?<=version(CURRENT)?{self.result=installer;return Ok(())}
+            let urls=differential::image_metadata_urls(target,machine)?;
+            let present=urls.iter().any(|url|differential::listed(assets,url).is_some());
+            if !present||key(&self.key).is_err(){
+                installer["message"]=json!(if !present{"La release no incluye bloques diferenciales firmados. Si deseas el AppImage completo, descárgalo manualmente."}else{"Falta la clave pública de confianza instalada por separado. No se descargarán bloques automáticamente."});
+                self.result=installer;return Ok(())
+            }
+            if !urls.iter().all(|url|differential::listed(assets,url).is_some()){return fail("Publicación diferencial AppImage incompleta.")}
+            let plan=differential::plan_image(fetch(&urls[0],MAX_META)?,fetch(&urls[1],4096)?,&self.key,target,machine,&self.image,Some(assets))?;
+            self.result=plan.result(target);self.plan=Some(plan);Ok(())
+        })();
+        if let Err(e)=outcome{self.result=json!({"status":"error","message":e,"available":null,"latest":null})}
+        self.status()
+    }
+    fn stage(&mut self,target:&str,confirm:bool,allow_full:bool)->Result<Value>{
+        if !confirm||self.result["status"]!="available"||self.result["available"]!=target||version(target)?<=version(CURRENT)?{return fail("Consulta y confirma primero la actualización diferencial.")}
+        let plan=self.plan.as_ref().ok_or("Busca actualizaciones de nuevo.")?;
+        let(path,sha)=differential::stage_image(plan,&self.key,&self.image,&self.root,target,arch()?,allow_full,fetch)?;
+        self.result=json!({"status":"staged","mode":"appimage_delta","available":target,"latest":target,"stage":path.to_string_lossy(),"sha256":sha,
+            "message":"AppImage reconstruida y verificada. Cierra WireGauge y abre manualmente la nueva AppImage; la anterior permanece intacta."});
+        self.plan=None;Ok(self.status())
+    }
+}
+pub enum DesktopUpdater{Source(SourceUpdater),AppImage(AppImageUpdater)}
+impl DesktopUpdater{
+    pub fn detect()->Option<Self>{if SourceUpdater::enabled(){Some(Self::Source(SourceUpdater::new()))}else{AppImageUpdater::detect().map(Self::AppImage)}}
+    pub fn status(&self)->Value{match self{Self::Source(s)=>s.status(),Self::AppImage(a)=>a.status()}}
+    pub fn check(&mut self)->Value{match self{Self::Source(s)=>s.check(),Self::AppImage(a)=>a.check()}}
+    pub fn stage(&mut self,target:&str,confirm:bool,allow_full:bool)->Result<Value>{match self{Self::Source(s)=>s.stage(target,confirm,allow_full),Self::AppImage(a)=>a.stage(target,confirm,allow_full)}}
 }
 fn verify_install(path:&Path)->Result<()>{
     verify_dir(path,false)?;
@@ -254,21 +333,26 @@ fn held_locks(base:&Path)->Result<Vec<(PathBuf,File)>>{
 }
 fn swap_verified(target:&str,root:&Path,key_path:&Path,dest:&Path,machine:&str,held:&[(PathBuf,File)])->Result<PathBuf>{
     if version(target)?<=version(CURRENT)?{return fail("No se permiten versiones anteriores.")}
-    verify_install(dest)?;verify_dir(root,true)?;
+    differential::exact_layout(dest)?;verify_dir(root,true)?;
     let expected=dest.symlink_metadata().map_err(|_|"Instalación local no válida.")?;
     let parent=dest.parent().ok_or("Instalación local inválida.")?;
     let backup=dest.with_file_name("wiregauge-app.rollback");
     if backup.symlink_metadata().is_ok(){return fail("Ya existe una copia de rollback; consérvala fuera de esa ruta antes de actualizar otra vez.")}
     let ready=root.join(format!("v{target}"));verify_dir(&ready,true)?;
-    // The staged extracted directory is untrusted. Re-read and authenticate original signed inputs.
-    let raw=private_file(&ready.join("manifest.json"),MAX_META)?;let sig=private_file(&ready.join("signature.sig"),4096)?;
-    verify_signature(&raw,&sig,key_path)?;let m=manifest(&raw,target,machine)?;
-    let archive=private_file(&ready.join("bundle.zip"),MAX_BUNDLE)?;
-    let work=tempfile::Builder::new().prefix(".wiregauge-update-").tempdir_in(parent).map_err(|_|"No se pudo crear el directorio temporal.")?;
-    let app=work.path().join("app");unpack(&archive,&app,&m)?;
+    // The staged directory is untrusted. Revalidate signed inputs and every
+    // final byte, including bytes reused from the old installation.
+    let work=tempfile::Builder::new().permissions(fs::Permissions::from_mode(0o700)).prefix(".wiregauge-update-").tempdir_in(parent).map_err(|_|"No se pudo crear el directorio temporal.")?;
+    let app=work.path().join("app");
+    if ready.join("files.json").symlink_metadata().is_ok(){
+        differential::restage_source(&ready,key_path,target,machine,&app)?;
+    }else{
+        let raw=private_file(&ready.join("manifest.json"),MAX_META)?;let sig=private_file(&ready.join("signature.sig"),4096)?;
+        verify_signature(&raw,&sig,key_path)?;let m=manifest(&raw,target,machine)?;
+        let archive=private_file(&ready.join("bundle.zip"),MAX_BUNDLE)?;unpack(&archive,&app,&m)?;
+    }
     // Verify again immediately before the only installation-changing operations.
     for (path,f) in held{crate::store::same_file(path,f)?;}
-    verify_install(dest)?;let actual=dest.symlink_metadata().map_err(|_|"Instalación local no válida.")?;
+    differential::exact_layout(dest)?;let actual=dest.symlink_metadata().map_err(|_|"Instalación local no válida.")?;
     if expected.dev()!=actual.dev()||expected.ino()!=actual.ino(){return fail("La instalación cambió durante la actualización.")}
     no_replace(&app,&backup)?;
     if let Err(e)=exchange(dest,&backup){
@@ -303,7 +387,7 @@ pub fn apply_or_rollback(target:Option<&str>,rollback:bool)->Result<PathBuf>{
         s.sign(raw).to_bytes().to_vec()
     }
     #[test]fn source_updater_reports_newer_manual_installer_without_trusting_it(){
-        let mut u=SourceUpdater{root:None,key:None,result:json!({})};
+        let mut u=SourceUpdater{root:None,key:None,result:json!({}),plan:None};
         let prefix=format!("{REPO}/releases/download/v0.5.0");
         let release=json!({"draft":false,"prerelease":false,"tag_name":"v0.5.0","assets":[
             {"name":"WireGauge-v0.5.0-linux-x86_64.AppImage","state":"uploaded","browser_download_url":format!("{prefix}/WireGauge-v0.5.0-linux-x86_64.AppImage"),"size":100},
@@ -312,7 +396,7 @@ pub fn apply_or_rollback(target:Option<&str>,rollback:bool)->Result<PathBuf>{
         u.check_release_for(release.clone(),"0.4.0","x86_64").unwrap();
         let s=u.status();assert_eq!(s["latest"],"0.5.0");assert_eq!(s["status"],"installer");
         assert_eq!(s["installer_mode"],false);assert_eq!(s["trusted_key"],false);
-        assert!(u.stage("0.5.0",true).is_err(),"manual installer must not be staged");
+        assert!(u.stage("0.5.0",true,false).is_err(),"manual installer must not be staged");
         u.check_release_for(release,"0.5.0","x86_64").unwrap();
         assert_eq!(u.status()["latest"],"0.5.0");assert_eq!(u.status()["status"],"current");
     }
