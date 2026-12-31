@@ -121,3 +121,32 @@ body{font-family:"IBM Plex Sans","Noto Sans",ui-sans-serif,system-ui,sans-serif;
 @media(prefers-reduced-motion:reduce){#startup-radar{display:none!important;animation:none!important}.startup-sweep{animation:none!important}}
 @media(max-width:480px){#startup-radar{bottom:12px;right:12px;padding:10px 12px;gap:10px}.startup-device{width:58px;height:58px}.startup-wordmark strong{font-size:16px}}
 .setting input[type="checkbox"]{width:20px;min-height:20px;height:20px;accent-color:var(--accent);cursor:pointer;margin:10px}
+
+/* 0.4: constrained, contrast-checked accent pairs. Map verification semantics are independent. */
+:root{--action-ink:#182612}
+:root[data-theme="light"]{--action-ink:#ffffff}
+:root[data-accent="ocean"]{--accent:#85c9ff;--accent-weak:#22374a;--action-ink:#101e2c;--blue:#6de2c5}
+:root[data-theme="light"][data-accent="ocean"]{--accent:#145f9b;--accent-weak:#e2eef9;--action-ink:#ffffff;--blue:#087363}
+:root[data-accent="iris"]{--accent:#c5afff;--accent-weak:#392d4b;--action-ink:#251c39}
+:root[data-theme="light"][data-accent="iris"]{--accent:#6543a2;--accent-weak:#eee7fa;--action-ink:#ffffff}
+:root[data-accent="ember"]{--accent:#ff9e91;--accent-weak:#462e2a;--action-ink:#341d19}
+:root[data-theme="light"][data-accent="ember"]{--accent:#a33835;--accent-weak:#f9e5e0;--action-ink:#ffffff}
+.button.primary{background:var(--accent);color:var(--action-ink);border-color:var(--accent)}
+.button.primary:hover{background:var(--accent);border-color:var(--accent);filter:brightness(.94)}
+.accent-control{display:flex;gap:10px;align-items:center}
+.accent-control select{width:177px}
+.accent-swatch{width:20px;height:20px;border-radius:50%;border:1px solid var(--border);flex:none;background:#adf169}
+.accent-swatch[data-preset="ocean"]{background:#85c9ff}
+.accent-swatch[data-preset="iris"]{background:#c5afff}
+.accent-swatch[data-preset="ember"]{background:#ff9e91}
+:root[data-density="compact"] .view{padding-block:18px}
+:root[data-density="compact"] .page-heading{margin-bottom:14px}
+:root[data-density="compact"] .card{padding:14px;margin-bottom:12px}
+:root[data-density="compact"] .metrics{gap:10px;margin-bottom:12px}
+:root[data-density="compact"] .metrics .card{margin-bottom:0}
+:root[data-density="compact"] .usage-strip .card{margin:0;padding:11px 14px}
+:root[data-density="compact"] .card-head{margin-bottom:10px}
+:root[data-density="compact"] .setting{padding:11px 0}
+:root[data-density="compact"] td,:root[data-density="compact"] th{padding-block:8px}
+:root[data-density="compact"] .interface-grid .card{margin-bottom:0}
+@media(max-width:760px){.accent-control{width:100%}.accent-control select{min-width:0;flex:1;width:auto}:root[data-density="compact"] .card{padding:12px}}

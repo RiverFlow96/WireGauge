@@ -117,6 +117,7 @@ class Monitor:
             if type(v) not in (float,int) or not math.isfinite(v) or not lo<=v<=hi: raise ValueError("Límite inválido")
         if merged["theme"] not in ("dark","light") or merged["units"] not in ("bits","bytes"): raise ValueError("Preferencia inválida")
         if type(merged["startup_animation"]) is not bool or merged["motion"] not in ("system","reduce"): raise ValueError("Preferencia de movimiento inválida")
+        if merged["accent"] not in ("radar","ocean","iris","ember") or merged["density"] not in ("comfortable","compact") or type(merged["live_range"]) is not int or merged["live_range"] not in (30,60,120): raise ValueError("Preferencia visual inválida")
         self.store.save_config(merged)
         return merged
 

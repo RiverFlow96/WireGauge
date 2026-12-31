@@ -89,7 +89,7 @@ class Store:
                 f"SELECT application_label(app) AS label,SUM(rx),SUM(tx) FROM apps WHERE iface=? AND {condition} GROUP BY label ORDER BY SUM(rx)+SUM(tx) DESC LIMIT 500",(iface,param))]
 
     def config(self):
-        defaults={"interface":"auto","budget_gb":0,"warning":80,"theme":"dark","units":"bits","startup_animation":True,"motion":"system"}
+        defaults={"interface":"auto","budget_gb":0,"warning":80,"theme":"dark","units":"bits","startup_animation":True,"motion":"system","accent":"radar","density":"comfortable","live_range":120}
         with self.lock:
             for k,v in self.db.execute("SELECT key,value FROM config"):
                 if k in defaults:

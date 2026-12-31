@@ -83,6 +83,9 @@ def handler_for(monitor,token):
                         # Only canonical values, never interpolate raw user-supplied text.
                         content=content.replace(b'data-startup="on"', b'data-startup="off"' if cfg["startup_animation"] is False else b'data-startup="on"')
                         content=content.replace(b'data-motion="system"',b'data-motion="reduce"' if cfg["motion"]=="reduce" else b'data-motion="system"')
+                        for attr,default,allowed in (("theme","dark",("dark","light")),("accent","radar",("radar","ocean","iris","ember")),("density","comfortable",("comfortable","compact"))):
+                            value=cfg[attr] if cfg[attr] in allowed else default
+                            content=content.replace(f'data-{attr}="{default}"'.encode(),f'data-{attr}="{value}"'.encode())
                     self.send(content,kind)
                 else:self.send_error(404)
             except (ValueError,TypeError) as e:self.send({"error":str(e)},status=400)
