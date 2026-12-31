@@ -185,3 +185,26 @@ Referencias: [firmas del updater Tauri](https://v2.tauri.app/plugin/updater/),
 Las pruebas offline cubren firmas reales con clave temporal, manipulación, límites, archivo ZIP,
 confirmación, aplicación/rollback atómicos en un árbol ficticio y preservación de datos. No se ha
 probado una publicación real ni actualización del servicio Tauri en Wayland.
+
+## Personalización 0.4.0
+
+En **Ajustes → Apariencia**, elige tema claro/oscuro y uno de los cuatro acentos
+(Radar, Ocean, Iris o Ember). Los colores de IP verificada y destino del mapa no
+cambian de significado. Densidad compacta reduce espacio de tarjetas y tablas;
+densidad cómoda restaura el espaciado original. El intervalo inicial de gráfica
+puede ser 30, 60 o 120 segundos. Un cambio de intervalo durante una sesión se
+respeta hasta el siguiente arranque o hasta que cambies el valor predeterminado.
+
+La firma visual de apertura dura menos de un segundo, no captura clics ni impone
+espera al colector. Desactívala si prefieres un inicio discreto. La preferencia
+«Reducir movimiento» elimina las transiciones y animaciones, igual que una
+preferencia de movimiento reducido del sistema para la apertura. La apertura
+solo es una decoración de la ventana: no representa una medición ni indica
+falsamente que el servicio inicializó.
+
+Se conservan las preferencias en la misma base SQLite de usuario, con valores
+predeterminados para instalaciones anteriores. No se modifican datos de tráfico.
+Las pruebas de contraste leen los tokens CSS reales: 4,5:1 para texto de
+acento, navegación, botón primario y color de gráfica en los ocho pares
+tema/acento. La prueba Node valida selección del rango y atributos accesibles.
+La vista nativa todavía requiere verificación práctica en Wayland.

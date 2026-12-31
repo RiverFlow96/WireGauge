@@ -206,4 +206,13 @@ async function updateAction(stage){
     catch(e){updateBusy=false;put("update-result",e.message);$("update-check").disabled=false;$("update-stage").disabled=updateData?.status!=="available"}
 }
 $("update-check").addEventListener("click",()=>updateAction(false));$("update-stage").addEventListener("click",()=>updateAction(true));
+// Remove the one-shot decoration after opening; toggles affect the next launch only.
+const startupRadar=$("startup-radar"),rootPrefs=document.documentElement.dataset;
+if(startupRadar){
+    if(rootPrefs.startup!=="on"||rootPrefs.motion==="reduce"||window.matchMedia("(prefers-reduced-motion: reduce)").matches)startupRadar.remove();
+    else{
+        startupRadar.addEventListener("animationend",e=>{if(e.target===startupRadar)startupRadar.remove()});
+        setTimeout(()=>startupRadar.remove(),1100);
+    }
+}
 poll();setInterval(poll,1500);

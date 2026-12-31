@@ -58,7 +58,7 @@ def handler_for(monitor,token):
                 if route=="api/state": self.send(monitor.state())
                 elif route=="api/update":self.send(updates.status())
                 elif route=="api/vpn": self.send(proton.status())
-                elif route=="api/health": self.send({"ok":True,"version":"0.3.2"})
+                elif route=="api/health": self.send({"ok":True,"version":"0.4.0"})
                 elif route=="api/connections":
                     rows,error=local_connections(); self.send({"rows":rows,"error":error})
                 elif route=="api/apps":

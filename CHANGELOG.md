@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 — 2026-12-31
+- Animación breve de apertura inspirada en radar, sin bloquear la interfaz ni fingir progreso; desactivable.
+- Personalización persistente: cuatro acentos con contraste comprobado en tema claro/oscuro, densidad cómoda/compacta, rango inicial de gráfica (30/60/120 s), movimiento reducido.
+- Respeto de preferencias del sistema, inicialización sin parpadeo de tema y preservación de historial/configuración.
+
 ## 0.3.2 — 2026-12-31
 - Centro de actualizaciones manual en Ajustes: canal GitHub estable, verificación Ed25519 y SHA-256, preparación explícita de paquete completo y actualización/rollback atómicos mediante CLI independiente.
 - Sin publicación o clave de confianza no se descargan paquetes. No se sustituye SQLite ni el helper privilegiado.

@@ -3,13 +3,14 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile,ZipInfo
 from wiregauge.updates import *
+from wiregauge import __version__
 
 class UpdateTests(unittest.TestCase):
  def setUp(self):
     self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name);self.key=self.root/"public.pem";self.private=self.root/"private.pem"
     subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",str(self.private)],check=True,capture_output=True)
     subprocess.run(["openssl","pkey","-in",str(self.private),"-pubout","-out",str(self.key)],check=True,capture_output=True)
-    self.version="0.3.99";self.names=urls(self.version,arch())
+    self.version=".".join(map(str,(*version(__version__)[:2],version(__version__)[2]+1)));self.names=urls(self.version,arch())
     self.archive=self.root/"bundle.zip"
     with ZipFile(self.archive,"w") as z:
         for f in REQUIRED:z.writestr(f,"new")

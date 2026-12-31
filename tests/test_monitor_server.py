@@ -30,7 +30,7 @@ class ServerTests(unittest.TestCase):
     def assert_http(self,code,func):
         with self.assertRaises(error.HTTPError) as context:func()
         self.assertEqual(context.exception.code,code)
-    def test_health(self):self.assertEqual(json.loads(self.get("api/health")[0]),{"ok":True,"version":"0.3.2"})
+    def test_health(self):self.assertEqual(json.loads(self.get("api/health")[0]),{"ok":True,"version":"0.4.0"})
     def test_state_real_delta(self):
         self.raw={"eth0":raw(120,240),"tun0":raw(600,800)};self.monitor.sample(now=102)
         data=json.loads(self.get("api/state")[0])
@@ -81,6 +81,24 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(json.loads(self.get("api/state")[0])["geo"],{})
     def test_update_status_local_and_confirmation(self):
         data=json.loads(self.get("api/update")[0])
-        self.assertEqual(data["current"],"0.3.2");self.assertEqual(data["status"],"idle")
+        self.assertEqual(data["current"],"0.4.0");self.assertEqual(data["status"],"idle")
         self.assert_http(400,lambda:self.post("api/update/stage",{"version":"1.0.0","confirm":False}))
         self.assert_http(403,lambda:self.post("api/update/check",{},{"Origin":"https://evil.test"}))
+    def test_personalization_persists_and_bootstraps(self):
+        cfg=self.post("api/config",{"theme":"light","startup_animation":False,"motion":"reduce","accent":"iris","density":"compact","live_range":30})
+        self.assertEqual(cfg["live_range"],30)
+        html,_=self.get("")
+        for attr in (b'data-motion="reduce"',b'data-startup="off"',b'data-accent="iris"',b'data-density="compact"',b'data-theme="light"'):
+            self.assertIn(attr,html)
+        reopened=Store(self.store.path)
+        try:
+            for k in ("startup_animation","motion","accent","density","live_range"):
+                self.assertEqual(reopened.config()[k],cfg[k])
+        finally:reopened.db.close()
+    def test_personalization_rejects_invalid(self):
+        for data in ({"startup_animation":1},{"motion":"always"},{"accent":"injected"},{"density":"wide"},{"live_range":True},{"live_range":90}):
+            self.assert_http(400,lambda:self.post("api/config",data))
+    def test_initial_config_from_legacy_db(self):
+        cfg=self.store.config()
+        self.assertEqual(cfg["accent"],"radar");self.assertEqual(cfg["density"],"comfortable")
+        self.assertTrue(cfg["startup_animation"]);self.assertEqual(cfg["motion"],"system");self.assertEqual(cfg["live_range"],120)

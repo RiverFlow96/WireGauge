@@ -25,3 +25,13 @@ El centro vive dentro de Ajustes; usa el mismo panel, contraste y tokens de colo
 Versión instalada y disponible no se confunden. El estado de confianza y el resultado
 son texto visible y anunciado; solo la descarga confirmada habilita instrucciones de
 instalación separadas. Sin animaciones, sin consulta externa automática.
+
+## Personalización 0.4.0
+Radar de arranque de 950 ms como tarjeta decorativa de apertura, sin overlay
+modal o clics interceptados, línea de barrido única sobre anillos concéntricos.
+La app no espera una animación para mostrar mediciones. Preferencia local o del
+sistema pueden eliminarla. Cuatro acentos (Radar verde, Ocean azul, Iris violeta,
+Ember coral) usan pares claros/oscuros validados con contraste AA; no cambian
+los colores semánticos de estado del mapa. Densidad compacta conserva jerarquía
+y reduce padding, y cómoda preserva diseño original. Rango inicial separado del
+control en la sesión.
