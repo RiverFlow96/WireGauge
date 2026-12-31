@@ -1,7 +1,7 @@
 """Optional browser regression smoke test with deterministic, labelled fixture data."""
 import os,tempfile,threading,time
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
 from wiregauge.store import Store
 from wiregauge.monitor import Monitor
 from wiregauge.server import make_server
@@ -30,16 +30,16 @@ def main():
                 browser=p.chromium.launch(executable_path=os.environ.get("WIREGAUGE_TEST_CHROMIUM") or None,args=["--no-sandbox"])
                 page=browser.new_page(viewport={"width":1400,"height":900})
                 errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
-                page.goto(url);page.wait_for_function("document.querySelector('#dl').textContent.includes('bps')")
+                page.goto(url);expect(page.locator("#dl")).to_contain_text("bps")
                 Path("test-artifacts").mkdir(exist_ok=True)
                 page.screenshot(path="test-artifacts/dashboard-fixture.png",full_page=True)
                 assert "wlan0" in page.locator("#active-iface").inner_text()
-                page.get_by_role("button",name="Aplicaciones",exact=True).click();page.wait_for_function("document.querySelector('#apps-body').textContent.includes('firefox')")
+                page.get_by_role("button",name="Aplicaciones",exact=True).click();expect(page.locator("#apps-body")).to_contain_text("firefox")
                 assert page.evaluate("document.querySelector('#applications .table-scroll').scrollWidth <= document.querySelector('#applications .table-scroll').clientWidth+1")
                 page.locator("#app-search").fill("FreeHand");assert page.locator("#apps-body tr").count()==1
-                page.get_by_role("button",name="Interfaces",exact=True).click();assert page.locator("#interface-grid").inner_text().find("wlan0")>=0
-                page.get_by_role("button",name="Conexiones",exact=True).click();page.wait_for_function("!document.querySelector('#socket-count').textContent.includes('Cargando')")
-                page.get_by_role("button",name="VPN",exact=True).click();page.wait_for_function("document.querySelectorAll('#world-map [data-code]').length>150")
+                page.get_by_role("button",name="Interfaces",exact=True).click();expect(page.locator("#interface-grid")).to_contain_text("wlan0")
+                page.get_by_role("button",name="Conexiones",exact=True).click();expect(page.locator("#socket-count")).not_to_contain_text("Cargando")
+                page.get_by_role("button",name="VPN",exact=True).click();expect(page.locator("#world-map [data-code]")).to_have_count(176)
                 page.locator("#vpn-country").select_option("US");assert page.locator('#world-map [data-code="US"]').evaluate("e=>e.classList.contains('target')")
                 assert page.locator('#world-map [data-code="DE"]').evaluate("e=>e.classList.contains('verified')")
                 assert page.locator("#map-selected-country").inner_text().strip()
@@ -51,12 +51,12 @@ def main():
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.screenshot(path="test-artifacts/vpn-mobile-fixture.png",full_page=True)
                 page.set_viewport_size({"width":1400,"height":900})
-                page.get_by_role("button",name="Historial",exact=True).click();page.wait_for_function("document.querySelectorAll('#history-body tr').length===30")
-                page.locator("#history-days").select_option("7");page.wait_for_function("document.querySelectorAll('#history-body tr').length===7")
-                page.get_by_role("button",name="Ajustes",exact=True).click();page.wait_for_function("document.querySelector('#update-current').textContent==='0.4.0'");assert page.locator("#update-stage").is_disabled();page.screenshot(path="test-artifacts/settings-updates-fixture.png",full_page=True);page.locator("#theme").select_option("light");page.locator("#accent").select_option("iris");page.locator("#density").select_option("compact");page.locator("#live-range").select_option("30");page.locator("#startup-animation").uncheck();page.locator("#motion").select_option("reduce");page.locator("#budget").fill("25");page.get_by_role("button",name="Guardar ajustes").click();page.wait_for_function("document.documentElement.dataset.theme==='light'")
+                page.get_by_role("button",name="Historial",exact=True).click();expect(page.locator("#history-body tr")).to_have_count(30)
+                page.locator("#history-days").select_option("7");expect(page.locator("#history-body tr")).to_have_count(7)
+                page.get_by_role("button",name="Ajustes",exact=True).click();expect(page.locator("#update-current")).to_have_text("0.4.0");assert page.locator("#update-stage").is_disabled();page.screenshot(path="test-artifacts/settings-updates-fixture.png",full_page=True);page.locator("#theme").select_option("light");page.locator("#accent").select_option("iris");page.locator("#density").select_option("compact");page.locator("#live-range").select_option("30");page.locator("#startup-animation").uncheck();page.locator("#motion").select_option("reduce");page.locator("#budget").fill("25");page.get_by_role("button",name="Guardar ajustes").click();expect(page.locator("html")).to_have_attribute("data-theme","light")
                 assert store.config()["budget_gb"]==25
                 assert store.config()["accent"]=="iris" and store.config()["live_range"]==30
-                page.reload();page.wait_for_function("document.documentElement.dataset.motion==='reduce'");page.locator("#startup-radar").wait_for(state="detached");page.wait_for_function("document.querySelector('[data-range=\"30\"]')?.getAttribute('aria-pressed')==='true'")
+                page.reload();expect(page.locator("html")).to_have_attribute("data-motion","reduce");page.locator("#startup-radar").wait_for(state="detached");expect(page.locator("[data-range='30']")).to_have_attribute("aria-pressed","true")
                 assert page.locator("[data-range='30']").get_attribute("aria-pressed")=="true"
                 page.get_by_role("button",name="Vista general",exact=True).click()
                 page.screenshot(path="test-artifacts/light-fixture.png",full_page=True)
