@@ -1,0 +1,62 @@
+name: Publish verified WireGauge 0.5.0
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: wiregauge-release-v0.5.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'RiverFlow96/WireGauge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: RiverFlow96/WireGauge
+      RUN: '53009055836'
+      SHA: 21e08fb9553963965d490d36b22ededb725c7081
+      TAG: v0.5.0
+    steps:
+      - name: Verify exact successful build and ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run view "$RUN" --json headSha,conclusion --jq '.headSha + " " + .conclusion' | grep -Fx "$SHA success"
+          gh api "repos/$GH_REPO/compare/$SHA...main" --jq '.status' | grep -Ex 'ahead|identical'
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite.' >&2
+            exit 1
+          fi
+      - name: Download and validate verified packages without rebuilding
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$RUN" --name WireGauge-v0.5.0-verified-native --dir dist
+          cd dist
+          sha256sum WireGauge-v0.5.0-linux-x86_64.AppImage WireGauge-v0.5.0-windows-x86_64-setup.exe | diff -u SHA256SUMS -
+          file WireGauge-v0.5.0-linux-x86_64.AppImage | grep -F ELF
+          file WireGauge-v0.5.0-windows-x86_64-setup.exe | grep -F PE32
+      - name: Stage and verify release before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(dist/WireGauge-v0.5.0-linux-x86_64.AppImage dist/WireGauge-v0.5.0-windows-x86_64-setup.exe dist/SHA256SUMS)
+          gh release create "$TAG" --target "$SHA" --draft --title 'WireGauge 0.5.0' --notes 'Native Rust and Tauri for Linux and Windows. Both installers passed native CI and joint checksum verification. SHA-256 checksums establish integrity, not code signing. Windows process-level byte counts and Proton switching are not available.' "${files[@]}"
+          gh release view "$TAG" --json assets,isDraft > /tmp/wg-release.json
+          python3 - "${files[@]}" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          r = json.load(open('/tmp/wg-release.json'))
+          assert r['isDraft'] is True
+          assets = {a['name']: a for a in r['assets']}
+          assert set(assets) == {Path(n).name for n in sys.argv[1:]}
+          for name in sys.argv[1:]:
+              p = Path(name)
+              a = assets[p.name]
+              assert a['size'] == p.stat().st_size
+              if a.get('digest'):
+                  assert a['digest'] == 'sha256:' + hashlib.sha256(p.read_bytes()).hexdigest()
+          PY
+          gh release edit "$TAG" --draft=false --latest
