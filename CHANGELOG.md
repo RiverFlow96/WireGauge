@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.7.0 — en desarrollo
+- Velocidades en bytes por segundo con prefijos decimales en panel, gráfica, aplicaciones, velocidad nominal de enlace y Waybar. Las preferencias de bits antiguas se normalizan sin modificar contadores, historial ni CSV.
 - Actualizaciones Linux diferenciales por archivo: manifiesto Ed25519 v2 firmado, tamaño/SHA-256 por componente, reutilización verificada, descarga solo de archivos distintos, staging privado y swap/rollback atómico sin sustituir datos ni helper.
 - AppImage diferencial por bloques de 1 MiB identificados por contenido. Verifica base, bloques y SHA-256 final; conserva la imagen original y nunca ejecuta ni reemplaza automáticamente el binario.
 - Ajustes muestra bytes previstos, reutilización y componentes o bloques faltantes; cualquier descarga completa necesita consentimiento adicional. Sin delta firmado/clave confiable se ofrece alternativa manual, no se baja el paquete completo en silencio.

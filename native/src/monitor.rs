@@ -156,7 +156,7 @@ impl Monitor{
             tunnel:tunnel_status(&self.net,fresh&&!self.metadata_stale),
             rx:rate("rx","rx_observed"),tx:rate("tx","tx_observed"),
             today:selected.as_deref().and_then(|n|self.store.today_traffic(n,wall).ok().flatten()),
-            units:if cfg["units"]=="bytes"{RateUnits::Bytes}else{RateUnits::Bits},
+            units:RateUnits::Bytes,
         }})
     }
     pub fn state(&self)->Result<Value>{self.state_with(wall_time(),Instant::now())}
@@ -243,6 +243,11 @@ mod tests{
         let stale=m.waybar_data_with(w+11.0,t+Duration::from_secs(11)).unwrap().observation;
         assert_eq!(stale.rx,None);assert_eq!(stale.tx,None);assert_eq!(stale.today,Some((0,30)));
         assert_eq!(stale.tunnel,crate::waybar::TunnelState::Unknown);
+        m.configure(&json!({"units":"bits"})).unwrap();
+        m.sample_with(sample(1001,1_000_230),None,w+3.0,t+Duration::from_secs(3)).unwrap();
+        let live=m.waybar_data_with(w+3.0,t+Duration::from_secs(3)).unwrap().observation;
+        assert_eq!(live.rx,Some(1000.0));assert_eq!(live.tx,Some(1_000_000.0));
+        assert_eq!(crate::waybar::output(live,true).text,"↓ 1 KB/s  ↑ 1 MB/s");
     }
     #[test]fn failed_metadata_keeps_real_counters_and_invalidates_route(){
         let mut m=monitor();let t=Instant::now();let w=wall_time();

@@ -108,6 +108,7 @@ jobs:
           node tests/atlas_check.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/personalization_check.js
+          node tests/byte_units_check.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/update_discovery_check.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

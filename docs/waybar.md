@@ -90,10 +90,10 @@ necesario cambiar tu `hyprland.conf`.
   no cero. Nunca se suma el túnel a la interfaz física.
 
 Si el backend compatible está activo, el módulo hace una única consulta a su
-API privada local, con su configuración de unidades e interfaz. Conserva el
+API privada local, con su configuración de interfaz. Las velocidades siempre se muestran en bytes por segundo, con escala decimal. Conserva el
 historial aunque la ventana esté cerrada si ya usabas servicio de fondo.
 Si no está activo, lee dos snapshots del kernel separados por 250 milisegundos,
-usa la selección automática y las unidades en bits/s. Así obtiene velocidades
+usa la selección automática y las unidades en bytes/s. Así obtiene velocidades
 sin iniciar un servicio nuevo ni modificar la base de datos. En ese modo el
 consumo diario está explícitamente ausente. No hay terminal persistente ni
 llamadas a modelos de IA.

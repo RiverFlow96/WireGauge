@@ -19,7 +19,7 @@ pub enum TunnelState { Detected, NotDetected, #[default] Unknown }
 
 #[derive(Clone,Copy,Debug,Default,Deserialize,Serialize,PartialEq,Eq)]
 #[serde(rename_all="snake_case")]
-pub enum RateUnits { #[default] Bits, Bytes }
+pub enum RateUnits { #[default] #[serde(alias="bits")] Bytes }
 
 #[derive(Clone,Debug,Default,Deserialize,Serialize,PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -62,7 +62,7 @@ fn observe_snapshots(before:&Snapshot,after:&Snapshot,elapsed:f64,net:&NetworkIn
     let Some(row)=selected else{return Observation{tunnel:tunnel_status(net,true),..Default::default()}};
     let(rx,tx)=rates(before.get(&row.name),after.get(&row.name),elapsed);
     Observation{interface:Some(row.display_name.clone()),state:Some(row.state.clone()),rx,tx,
-        tunnel:tunnel_status(net,true),today:None,units:RateUnits::Bits}
+        tunnel:tunnel_status(net,true),today:None,units:RateUnits::Bytes}
 }
 pub fn passive_observation()->Observation{
     let Ok(before)=counters()else{return Observation::default()};
@@ -130,16 +130,15 @@ fn scaled(n:f64,units:&[&str])->String{
     let mut value=n;let mut i=0;
     while value>=1000.0&&i+1<units.len(){value/=1000.0;i+=1}
     if i==0{return format!("{value:.0} {}",units[i])}
-    format!("{value:.1} {}",units[i])
+    format!("{} {}",format!("{value:.1}").trim_end_matches('0').trim_end_matches('.'),units[i])
 }
-fn speed(n:Option<f64>,units:RateUnits)->String{
+fn speed(n:Option<f64>)->String{
     let Some(n)=n else{return "—".into()};
-    match units{RateUnits::Bits=>scaled(n*8.0,&["bps","Kbps","Mbps","Gbps","Tbps"]),
-        RateUnits::Bytes=>scaled(n,&["B/s","KB/s","MB/s","GB/s","TB/s"])}
+    scaled(n,&["B/s","KB/s","MB/s","GB/s","TB/s"])
 }
 fn bytes(n:u64)->String{scaled(n as f64,&["B","KB","MB","GB","TB","PB","EB"])}
 pub fn output(obs:Observation,service:bool)->Output{
-    let rx=speed(obs.rx,obs.units);let tx=speed(obs.tx,obs.units);
+    let rx=speed(obs.rx);let tx=speed(obs.tx);
     let interface=obs.interface.as_deref().map(plain).filter(|s|!s.is_empty()).unwrap_or_else(||"No disponible".into());
     let state=match obs.state.as_deref(){Some("up")=>"Activa",Some("down")=>"Inactiva",Some("dormant")=>"En espera",_=>"Desconocido"};
     let vpn=match obs.tunnel{TunnelState::Detected=>"Túnel detectado",TunnelState::NotDetected=>"Ningún túnel detectado",TunnelState::Unknown=>"Desconocido"};
@@ -168,10 +167,25 @@ mod tests{
         assert_eq!(rates(None,b.get("eth0"),1.0),(None,None));
         assert_eq!(rates(a.get("eth0"),b.get("eth0"),0.0),(None,None));
         let x=output(Observation{rx:Some(0.0),tx:None,interface:Some("<bad>\n&nick".into()),..Default::default()},false);
-        assert_eq!(x.text,"↓ 0 bps  ↑ —");
+        assert_eq!(x.text,"↓ 0 B/s  ↑ —");
         assert!(x.tooltip.contains("＜bad＞＆nick"));assert!(!x.tooltip.contains("<bad>"));
         assert!(x.tooltip.contains("VPN: Desconocido"));assert!(x.tooltip.contains("No disponible sin colector activo"));
         assert_eq!(x.class,["partial","local"]);
+    }
+    #[test]fn decimal_byte_units_in_both_sources(){
+        assert_eq!(speed(Some(1000.0)),"1 KB/s");
+        assert_eq!(speed(Some(1_000_000.0)),"1 MB/s");
+        assert_eq!(speed(Some(1_000_000_000.0)),"1 GB/s");
+        assert_eq!(speed(Some(0.0)),"0 B/s");
+        assert_eq!(speed(None),"—");
+        let units=serde_json::from_str::<RateUnits>("\"bits\"").unwrap();
+        for service in [true,false]{
+           let obs=Observation{rx:Some(1000.0),tx:Some(1_000_000.0),units,..Default::default()};
+           let row=output(obs,service);
+           assert_eq!(row.text,"↓ 1 KB/s  ↑ 1 MB/s");
+           assert!(row.tooltip.contains("Descarga: 1 KB/s"));
+        }
+        assert_eq!(serde_json::to_string(&units).unwrap(),"\"bytes\"");
     }
     #[test]fn authenticated_local_reply_is_bounded_and_schema_validated(){
         let obs=Observation{interface:Some("eth0".into()),rx:Some(123.0),tx:Some(0.0),

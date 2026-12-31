@@ -43,7 +43,7 @@ pub fn application_label(value:&str)->String{
     let base=word.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or_default();
     if base.is_empty(){"Sin atribuir".into()}else{base.chars().take(128).collect()}
 }
-fn defaults()->Value{json!({"interface":"auto","budget_gb":0,"warning":80,"theme":"dark","units":"bits","startup_animation":true,"motion":"system","accent":"radar","density":"comfortable","live_range":120})}
+fn defaults()->Value{json!({"interface":"auto","budget_gb":0,"warning":80,"theme":"dark","units":"bytes","startup_animation":true,"motion":"system","accent":"radar","density":"comfortable","live_range":120})}
 fn valid_setting(key:&str,value:&Value)->bool{
     match key{
         "interface"=>value.as_str().is_some_and(|s|!s.is_empty()&&s.len()<=1024&&!s.contains('\0')),
@@ -217,14 +217,14 @@ CREATE INDEX IF NOT EXISTS wg_apps_iface_day ON apps(iface,day);").map_err(err)?
         let mut out=defaults();
         let mut stmt=self.db.prepare("SELECT key,value FROM config").map_err(err)?;
         let rows=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).map_err(err)?;
-        for r in rows{let(k,s)=r.map_err(err)?;if let Ok(v)=serde_json::from_str::<Value>(&s){if valid_setting(&k,&v){out[&k]=v}}}
+        for r in rows{let(k,s)=r.map_err(err)?;if let Ok(v)=serde_json::from_str::<Value>(&s){if valid_setting(&k,&v)&&k!="units"{out[&k]=v}}}
         Ok(out)
     }
     pub fn save_config(&mut self,cfg:&Value)->Result<()>{
         let obj=cfg.as_object().ok_or("Configuración inválida")?;
         if obj.iter().any(|(k,v)|!valid_setting(k,v)){return Err("Configuración inválida".into())}
         let tx=self.db.transaction().map_err(err)?;
-        for(k,v)in obj{tx.execute("INSERT INTO config VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![k,v.to_string()]).map_err(err)?;}
+        for(k,v)in obj{tx.execute("INSERT INTO config VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![k,if k=="units"{json!("bytes")}else{v.clone()}.to_string()]).map_err(err)?;}
         tx.commit().map_err(err)
     }
     pub fn apps_csv(&self,iface:&str,period:&str,wall:f64)->Result<String>{
@@ -328,6 +328,15 @@ fn csv_cell(s:&str)->String{
         fs::remove_dir_all(temp).unwrap();
     }
     #[test] fn csv_formula_whitespace(){assert_eq!(csv_cell("  =2"),"'  =2");}
+    #[test] fn old_bit_preference_normalizes_to_bytes(){
+        let mut s=Store::in_memory().unwrap();
+        assert_eq!(s.config().unwrap()["units"],"bytes");
+        s.db.execute("INSERT INTO config VALUES('units','\"bits\"')",[]).unwrap();
+        assert_eq!(s.config().unwrap()["units"],"bytes");
+        s.save_config(&json!({"units":"bits"})).unwrap();
+        assert_eq!(s.config().unwrap()["units"],"bytes");
+        assert_eq!(s.db.query_row("SELECT value FROM config WHERE key='units'",[],|r|r.get::<_,String>(0)).unwrap(),"\"bytes\"");
+    }
     #[test] fn settings_and_retention(){
         let mut s=Store::in_memory().unwrap();let w=wall();
         s.save_config(&json!({"theme":"light","startup_animation":false,"accent":"iris"})).unwrap();assert_eq!(s.config().unwrap()["theme"],"light");

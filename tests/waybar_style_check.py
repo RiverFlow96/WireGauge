@@ -50,8 +50,8 @@ class WaybarDesign(unittest.TestCase):
         self.assertIn("#adf169",d["format"])
         # Values remain the same JSON text produced by the CLI; only format
         # adds the static radar mark. Never turn escape off for dynamic content.
-        rendered=d["format"].replace("{text}",html.escape("↓ 12.4 Mbps  ↑ 2.1 Mbps"))
-        self.assertIn("↓ 12.4 Mbps  ↑ 2.1 Mbps",rendered)
+        rendered=d["format"].replace("{text}",html.escape("↓ 12.4 MB/s  ↑ 2.1 MB/s"))
+        self.assertIn("↓ 12.4 MB/s  ↑ 2.1 MB/s",rendered)
 
     def test_gtk3_and_pango_parse(self):
         libraries={name:ctypes.util.find_library(name) for name in ("gtk-3","pango-1.0","glib-2.0","gobject-2.0")}
@@ -77,7 +77,7 @@ class WaybarDesign(unittest.TestCase):
         pango.pango_parse_markup.restype=C.c_int
         pango.pango_attr_list_unref.argtypes=[C.c_void_p]
         glib.g_free.argtypes=[C.c_void_p]
-        expected="↓ 12.4 Mbps  ↑ 2.1 Mbps"
+        expected="↓ 12.4 MB/s  ↑ 2.1 MB/s"
         markup=module()["format"].replace("{text}",html.escape(expected)).encode()
         attrs=C.c_void_p();plain=C.c_void_p();error=C.c_void_p()
         try:

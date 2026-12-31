@@ -40,6 +40,8 @@ def main():
             result = json.loads(run.stdout)
             assert set(result) == {"text", "tooltip", "class"}
             assert result["text"].startswith("↓ ") and "↑ " in result["text"]
+            for value in result["text"].replace("↓ ", "").split("  ↑ "):
+                assert value == "—" or value.endswith((" B/s"," KB/s"," MB/s"," GB/s"," TB/s")), value
             if expected_source is not None:
                 assert expected_source in result["class"], result["class"]
             assert isinstance(result["tooltip"], str) and "VPN:" in result["tooltip"]
@@ -90,6 +92,7 @@ def main():
                 assert data["schema"] == 1
                 current = data["observation"]
                 assert set(current) == {"interface", "state", "tunnel", "rx", "tx", "today", "units"}
+                assert current["units"] == "bytes"
                 if current["today"] is not None:
                     break
                 assert time.monotonic() < end, current
