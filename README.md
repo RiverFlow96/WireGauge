@@ -39,7 +39,7 @@ no WireGauge account, cloud subscription, telemetry or AI usage.
 | **Connections** | Local TCP/UDP sockets, visible process names | TCP/UDP tables via native API, visible process names; UDP peer may be unknown |
 | **Bytes by process** | Optional NetHogs capture through fixed Polkit helper | Not available in this release; not estimated |
 | **VPN atlas** | 176 offline countries, IP lookup, official Proton CLI connection request | Offline map and optional IP lookup; no VPN client control |
-| **Personalization** | Light/dark, four accents, two densities, chart interval, optional radar startup | Same |
+| **Personalization** | Light/dark, four accents, two densities, chart interval, optional animated logo startup | Same |
 | **Updates** | Signed source-install staging/atomic swap (trusted key required); AppImage manual releases | Manual NSIS release download and checksum; no automatic trusted binary update |
 
 Data is observed per interface, not summed across physical interfaces and VPN

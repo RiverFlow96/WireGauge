@@ -128,6 +128,52 @@ def main():
                     page.set_viewport_size({"width":390,"height":844})
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                     assert not errors,errors
+                    # Test actual launch document, not an independent animation fixture.
+                    for theme,size in (("dark",{"width":1152,"height":720}),("light",{"width":390,"height":700})):
+                        post("api/config",{"theme":theme,"motion":"system","startup_animation":True,"accent":"radar"})
+                        launch=browser.new_page(viewport=size,reduced_motion="no-preference")
+                        launch.on("pageerror",lambda e:errors.append(str(e)))
+                        launch.on("console",lambda m:errors.append(m.text) if "Content Security Policy" in m.text else None)
+                        launch.goto(url,wait_until="domcontentloaded")
+                        signature=launch.locator("#startup-radar")
+                        expect(signature).to_be_visible(timeout=800)
+                        assert signature.get_attribute("aria-hidden")=="true"
+                        assert signature.evaluate("e=>getComputedStyle(e).pointerEvents")=="none"
+                        assert launch.locator(".startup-logo").get_attribute("src")==launch.locator(".brand img").get_attribute("src")
+                        expect(launch.locator("html")).to_have_attribute("data-theme",theme)
+                        assert launch.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                        recording=os.environ.get("WIREGAUGE_TEST_STARTUP_GIF") if theme=="dark" else None
+                        if recording:
+                            from PIL import Image
+                            from io import BytesIO
+                            frames=[];durations=[];started=time.monotonic();last=started
+                            while time.monotonic()-started<1.8:
+                                frames.append(Image.open(BytesIO(launch.screenshot())).convert("RGB"));now=time.monotonic()
+                                durations.append(max(40,round((now-last)*1000)));last=now
+                                time.sleep(.045)
+                            frames.append(Image.open(BytesIO(launch.screenshot())).convert("RGB"));durations.append(900)
+                            frames[0].save(recording,save_all=True,append_images=frames[1:],duration=durations,loop=0,disposal=2,optimize=True)
+                        expect(signature).to_have_count(0,timeout=1800)
+                        expect(launch.locator("#active-iface")).not_to_have_text("—")
+                        launch.close()
+                    # The overlay cannot delay pointer or keyboard interactions, or persist after resize.
+                    for event in ("click","keyboard","resize"):
+                        launch=browser.new_page(viewport={"width":1152,"height":720});launch.goto(url,wait_until="domcontentloaded")
+                        expect(launch.locator("#startup-radar")).to_be_visible(timeout=800)
+                        if event=="click":
+                            launch.get_by_role("button",name="Ajustes",exact=True).click()
+                            expect(launch.locator("#settings")).to_be_visible()
+                        elif event=="keyboard":launch.keyboard.press("Tab")
+                        else:launch.set_viewport_size({"width":390,"height":700})
+                        expect(launch.locator("#startup-radar")).to_have_count(0,timeout=300);launch.close()
+                    # Both preference paths prevent even the first visible frame.
+                    for startup,motion,system in ((False,"system","no-preference"),(True,"reduce","no-preference"),(True,"system","reduce")):
+                        post("api/config",{"startup_animation":startup,"motion":motion})
+                        launch=browser.new_page(reduced_motion=system);launch.goto(url,wait_until="domcontentloaded")
+                        expect(launch.locator("#startup-radar")).to_have_count(0,timeout=500);launch.close()
+                    post("api/config",{"startup_animation":False,"motion":"reduce","theme":"dark","accent":"iris"})
+                    assert not errors,errors
+                    print("Native startup: light/dark, desktop/mobile, motion/disabled, click/keyboard/resize, real logo, no JS/CSP errors: PASS")
                     browser.close()
                 print("Native backend browser: seven views, map, persistent settings, responsive; zero JS exceptions: PASS")
             print("Native backend smoke: private session, real adapter counters, API/CSV/map, legacy DB, settings, lock, security: PASS")

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.5.0 — 2026-12-31
+- Nueva presentación de inicio: logo oficial, radar y nombre animados, transición hacia la barra lateral; se omite al interactuar o reducir movimiento. Sin simular carga ni detener la medición.
 - Migración de ejecución a Rust: API privada, monitor, SQLite compatible, configuración, captures Linux, updater firmado de instalación fuente y launcher Tauri. Sin Python en la aplicación instalada.
 - Plataforma Windows nativa con IP Helper API: contadores por interfaz, metadatos IP/DNS/gateway, historial y sockets/PID. La atribución de bytes por proceso y control Proton permanecen limitados a Linux.
 - Instalación AppImage Linux y NSIS Windows por CI nativa x86_64; hashes SHA-256, publicación conjunta solo tras las pruebas. El canal de instalación manual no es una firma de código.

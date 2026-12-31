@@ -212,13 +212,33 @@ async function updateAction(stage){
 }
 $("copy-installer").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("update-installer-url").textContent);toast("Enlace copiado.")}catch{toast("Copia el enlace manualmente.")}});
 $("update-check").addEventListener("click",()=>updateAction(false));$("update-stage").addEventListener("click",()=>updateAction(true));
-// Remove the one-shot decoration after opening; toggles affect the next launch only.
+// One opening signature. Measurements begin immediately; any interaction skips it.
 const startupRadar=$("startup-radar"),rootPrefs=document.documentElement.dataset;
 if(startupRadar){
-    if(rootPrefs.startup!=="on"||rootPrefs.motion==="reduce"||window.matchMedia("(prefers-reduced-motion: reduce)").matches)startupRadar.remove();
+    const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
+    let flightTimer,cleanupTimer,finished=false;
+    function finishStartup(){
+        if(finished)return;finished=true;clearTimeout(flightTimer);clearTimeout(cleanupTimer);
+        startupRadar.remove();
+        for(const event of ["pointerdown","keydown","wheel","focusin","resize"])window.removeEventListener(event,finishStartup,true);
+        reduceMotion.removeEventListener?.("change",finishStartup);
+    }
+    function flyToBrand(){
+        const logo=startupRadar.querySelector(".startup-logo"),brand=document.querySelector(".brand img");
+        if(finished||!logo||!brand||!logo.animate)return;
+        const a=logo.getBoundingClientRect(),b=brand.getBoundingClientRect();
+        // The real target varies with compact layout and mobile viewport. No inline CSS.
+        if(!a.width||!b.width||b.right<0||b.bottom<0||b.top>innerHeight)return;
+        const x=b.x+b.width/2-a.x-a.width/2,y=b.y+b.height/2-a.y-a.height/2,scale=b.width/a.width;
+        logo.animate([{transform:"translate(0,0) scale(1)"},{transform:`translate(${x}px,${y}px) scale(${scale})`}],
+            {duration:460,easing:"cubic-bezier(.45,0,.22,1)",fill:"forwards"});
+    }
+    if(rootPrefs.startup!=="on"||rootPrefs.motion==="reduce"||reduceMotion.matches)finishStartup();
     else{
-        startupRadar.addEventListener("animationend",e=>{if(e.target===startupRadar)startupRadar.remove()});
-        setTimeout(()=>startupRadar.remove(),1100);
+        for(const event of ["pointerdown","keydown","wheel","focusin","resize"])window.addEventListener(event,finishStartup,{capture:true,once:true});
+        reduceMotion.addEventListener?.("change",finishStartup,{once:true});
+        startupRadar.addEventListener("animationend",e=>{if(e.target===startupRadar)finishStartup()});
+        flightTimer=setTimeout(flyToBrand,780);cleanupTimer=setTimeout(finishStartup,1450);
     }
 }
 poll();setInterval(poll,1500);
