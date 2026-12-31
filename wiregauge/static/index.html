@@ -2,14 +2,18 @@
 <html lang="es" data-startup="on" data-motion="system" data-theme="dark" data-accent="radar" data-density="comfortable"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WireGauge · Monitor de red</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
 <body>
 <div id="startup-radar" aria-hidden="true">
-  <svg viewBox="0 0 100 100" class="startup-device" focusable="false">
-    <circle class="startup-orbit" cx="50" cy="50" r="44"/><circle class="startup-orbit" cx="50" cy="50" r="31"/><circle class="startup-orbit" cx="50" cy="50" r="17"/>
-    <path class="startup-cross" d="M50 6v88M6 50h88"/>
-    <g class="startup-sweep"><path d="M50 50 14 24A44 44 0 0 1 50 6Z" class="startup-beam"/><path d="M50 50V6" class="startup-ray"/></g>
-    <path class="startup-links" d="m26 35 24 15 25-19M50 50l18 22"/>
-    <circle class="startup-node" cx="26" cy="35" r="3"/><circle class="startup-node" cx="75" cy="31" r="3"/><circle class="startup-node" cx="68" cy="72" r="3"/><circle class="startup-center" cx="50" cy="50" r="4"/>
-  </svg>
-  <div class="startup-wordmark"><small>WIREGAUGE</small><strong>Monitor de red</strong><span>Iniciando panel local</span></div>
+  <div class="startup-signature">
+    <div class="startup-device">
+      <svg class="startup-orbit" viewBox="0 0 144 144" fill="none" focusable="false">
+        <circle cx="72" cy="72" r="66" class="startup-ring"/>
+        <circle cx="72" cy="72" r="59" class="startup-ring inner"/>
+        <path class="startup-trace" d="M72 6a66 66 0 1 1 0 132 66 66 0 1 1 0-132" pathLength="1"/>
+        <path class="startup-ticks" d="M72 1v10m0 122v10M1 72h10m122 0h10"/>
+      </svg>
+      <img class="startup-logo" src="icon.svg" alt="" width="96" height="96">
+    </div>
+    <div class="startup-wordmark"><strong>WireGauge</strong><span>MONITOR DE RED</span></div>
+  </div>
 </div>
 <a class="skip-link" href="#main-content">Saltar al contenido</a>
 <div class="shell">
@@ -26,7 +30,7 @@
   </nav>
   <div class="section-label secondary">SISTEMA</div>
   <nav><button class="nav" data-view="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m10 3 4 0 1 3 3 1 3 3-2 2 2 2-3 3-3 1-1 3h-4l-1-3-3-1-3-3 2-2-2-2 3-3 3-1z"/></svg>Ajustes</button></nav>
-  <div class="sidebar-bottom"><div class="privacy"><span class="dot"></span><div><b>Modo local</b><small>Sin telemetría ni IA</small></div></div><div class="version">VERSIÓN 0.4.0</div></div>
+  <div class="sidebar-bottom"><div class="privacy"><span class="dot"></span><div><b>Modo local</b><small>Sin telemetría ni IA</small></div></div><div class="version">VERSIÓN 0.5.0</div></div>
 </aside>
 <main id="main-content">
 <header class="topbar"><div class="breadcrumb">Monitor de red <span> / </span><b id="crumb">Vista general</b></div><div class="top-actions"><span id="health" class="pill" role="status" aria-live="polite"><span class="dot"></span>Conectando</span><label class="select-wrap"><span class="sr-only">Interfaz de medición</span><select id="iface"><option value="auto">Automática</option></select></label></div></header>
@@ -121,17 +125,17 @@
 <div class="setting"><div><label for="accent">Color de acento</label><p>Personaliza la navegación y las gráficas. Los estados de conexión conservan su significado.</p></div><div class="accent-control"><span class="accent-swatch" id="accent-swatch" data-preset="radar" aria-hidden="true"></span><select id="accent"><option value="radar">Radar · verde</option><option value="ocean">Ocean · azul</option><option value="iris">Iris · violeta</option><option value="ember">Ember · coral</option></select></div></div>
 <div class="setting"><div><label for="density">Densidad de interfaz</label><p>Compacta los paneles y tablas para ver más datos a la vez.</p></div><select id="density"><option value="comfortable">Cómoda</option><option value="compact">Compacta</option></select></div>
 <div class="setting"><div><label for="live-range">Intervalo inicial de gráfica</label><p>Rango predeterminado al abrir la aplicación. Puedes cambiarlo en la vista general.</p></div><select id="live-range"><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="120">2 minutos</option></select></div>
-<div class="setting"><div><label for="startup-animation">Animación de inicio</label><p>Radar decorativo al abrir WireGauge; no retrasa las mediciones.</p></div><input type="checkbox" id="startup-animation" checked></div>
+<div class="setting"><div><label for="startup-animation">Animación de inicio</label><p>Logo y presentación breve al abrir WireGauge; no retrasa las mediciones.</p></div><input type="checkbox" id="startup-animation" checked></div>
 <div class="setting"><div><label for="motion">Movimiento</label><p>Respeta siempre la preferencia de movimiento reducido del sistema.</p></div><select id="motion"><option value="system">Según el sistema</option><option value="reduce">Reducir movimiento</option></select></div>
 <div class="form-actions"><button class="button primary" type="submit">Guardar ajustes</button><span id="save-status" role="status"></span></div></form>
 <article class="card update-center" aria-labelledby="updates-title">
-<div class="card-head"><div><h2 id="updates-title">Actualizaciones</h2><p>Canal estable · aplicación completa</p></div><span id="update-channel" class="badge">Sin consultar</span></div>
-<div class="update-versions"><div><small>Versión instalada</small><strong id="update-current">0.4.0</strong></div><div><small>Última versión disponible</small><strong id="update-target">—</strong></div></div>
+<div class="card-head"><div><h2 id="updates-title">Actualizaciones</h2><p id="update-channel-description">Canal estable · aplicación completa</p></div><span id="update-channel" class="badge">Sin consultar</span></div>
+<div class="update-versions"><div><small>Versión instalada</small><strong id="update-current">0.5.0</strong></div><div><small>Última versión disponible</small><strong id="update-target">—</strong></div></div>
 <p class="micro" id="update-trust">La clave de confianza se instala por separado.</p>
 <p id="update-result" role="status" aria-live="polite">Busca manualmente nuevas versiones en GitHub. No se comunica con servicios externos hasta que lo solicites.</p>
 <div class="form-actions"><button type="button" class="button primary" id="update-check">Buscar actualizaciones</button><button type="button" class="button secondary-btn" id="update-stage" disabled>Descargar y verificar</button></div>
 <div id="update-install" class="hidden"><p>Cierra la ventana y detén el servicio. Aplica desde tu terminal:</p><pre id="update-command"></pre><p class="micro">La copia anterior permanece disponible. El historial SQLite y el helper de captura privilegiado no se reemplazan.</p></div>
-<p class="micro">Origen: RiverFlow96/WireGauge · ninguna actualización se ejecuta automáticamente.</p></article>
+<div id="update-installer" class="hidden"><p>Descarga el instalador de GitHub y comprueba SHA-256.</p><code id="update-installer-url"></code><button type="button" id="copy-installer" class="button secondary-btn">Copiar enlace</button></div><p class="micro">Origen: RiverFlow96/WireGauge · ninguna actualización se ejecuta automáticamente.</p></article>
 <article class="card"><h2>Privacidad y medición</h2><p class="micro">WireGauge conserva cantidades y nombres de procesos en SQLite, sin contenido de paquetes. La IP pública se consulta solo cuando lo eliges. El tráfico durante pausas del colector o en interfaces distintas no se incluye en el presupuesto seleccionado. Solo el botón de Proton solicita al cliente oficial cambiar la conexión; no se alteran firewall ni kill switch.</p></article>
 </section>
 <footer><span>WireGauge / FlowTech</span><span id="footer-status">Datos locales · actualización automática</span></footer>

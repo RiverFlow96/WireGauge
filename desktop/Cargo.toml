@@ -1,14 +1,17 @@
 [package]
 name = "wiregauge-desktop"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
-description = "WireGauge network monitor native Linux desktop shell"
+description = "WireGauge network monitor native Linux and Windows desktop shell"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "=2.8.1", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "=2.13.1", features = [] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 lto = "thin"

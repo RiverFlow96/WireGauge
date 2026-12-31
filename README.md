@@ -6,195 +6,218 @@
 
 **See your network clearly.**
 
-A native, local-first Linux network monitor. Track bandwidth, data usage, processes,
-interfaces and your VPN exit country in one focused dashboard.
+A native, local-first network monitor for Linux and Windows.
+Real bandwidth, local data history, process visibility and VPN insights, powered by Rust.
 
-**[v0.4.0](CHANGELOG.md)** · **[Linux](#installation)** · **[MIT](LICENSE)**
+**[v0.5.0](CHANGELOG.md)** · **[Linux / Windows](#download)** · **[MIT](LICENSE)**
 
-[Features](#features) · [Installation](#installation) · [Architecture](#architecture) · [Privacy](#privacy-and-limits) · [Guía en español](docs/guide.es.md)
+[Features](#features) · [Download](#download) · [Architecture](#architecture) · [Security](#privacy-and-security) · [Guía en español](docs/guide.es.md)
 
 </div>
 
-![WireGauge logo, real dashboard interface rendered with representative synthetic data, and product summary](docs/media/wiregauge-overview.png)
+![WireGauge logo and dashboard example rendered from the real interface using representative synthetic data](docs/media/wiregauge-overview.png)
 
-<sub>Dashboard preview rendered from WireGauge's actual local interface with synthetic telemetry. Not a screenshot of a live connection or of the native Tauri window.</sub>
+<sub>Product preview from the v0.4 dashboard with synthetic telemetry; the layout is retained in the Rust migration. Not a live connection or a native Windows screenshot.</sub>
 
 ## Why WireGauge?
 
-WireGauge makes it easier to understand what's using your connection, with a design
-built for monitoring rather than marketing. It runs directly on your Linux desktop,
-keeps its data on your machine, and does not require a WireGauge account, a cloud
-subscription or an AI model. It is designed around a native window, not a separate
-browser tab.
+WireGauge makes it easier to understand what's using your connection without keeping
+a third-party browser tab, Python daemon or terminal open. Its **installed runtime
+is Rust + Tauri with local HTML/CSS/JS**. Network observations, database, API,
+application lifecycle and supported platform operations are native Rust. There is
+no WireGauge account, cloud subscription, telemetry or AI usage.
 
 ## Features
 
-![WireGauge features: live traffic, process attribution, VPN atlas, local history and personalization](docs/media/wiregauge-features.png)
+![WireGauge features: VPN atlas, process attribution, and data history](docs/media/wiregauge-features.png)
 
-| Capability | What you can do |
-| --- | --- |
-| **Live traffic** | View RX/TX rates, peaks and 30, 60 or 120-second charts. Pause the chart without pausing collection. |
-| **Data consumption** | Track observed daily, monthly and recorded totals; set a monthly GB budget with visual alerts; export interface and application history as CSV. |
-| **Per-application attribution** | View TCP/UDP traffic by process using NetHogs. Search application history and use a graphical Polkit authorization flow when the capture helper is installed. |
-| **Interfaces and connections** | Inspect network interfaces, addresses, MACs, routes, link speeds, errors, DNS and visible TCP/UDP sockets. Run an optional gateway latency test. |
-| **VPN atlas** | Browse 176 offline Natural Earth countries. Distinguish the last verified IP country from the selected destination. Request supported connections through the official Proton VPN CLI. |
-| **Personalization** | Choose light or dark themes, four accent palettes, two densities, a default chart interval, reduced motion and a short optional radar startup animation. |
-| **Release updates** | Manually check the stable GitHub channel. When a trusted signing key and signed binary assets are available, download and verify the complete application before explicitly applying or rolling back. |
+| Capability | Linux | Windows |
+| --- | --- | --- |
+| **Live traffic** | Real kernel RX/TX, 30/60/120-second chart | Real IP Helper API interface counters, same chart |
+| **Data consumption** | Daily/monthly/recorded totals, budget and CSV | Same local history, budget and CSV |
+| **Interfaces** | Adapter state, addresses, MAC, MTU, link, default routes and DNS | Stable adapter GUID with friendly name, addresses, MAC, MTU, gateway and DNS |
+| **Connections** | Local TCP/UDP sockets, visible process names | TCP/UDP tables via native API, visible process names; UDP peer may be unknown |
+| **Bytes by process** | Optional NetHogs capture through fixed Polkit helper | Not available in this release; not estimated |
+| **VPN atlas** | 176 offline countries, IP lookup, official Proton CLI connection request | Offline map and optional IP lookup; no VPN client control |
+| **Personalization** | Light/dark, four accents, two densities, chart interval, optional animated logo startup | Same |
+| **Updates** | Signed source-install staging/atomic swap (trusted key required); AppImage manual releases | Manual NSIS release download and checksum; no automatic trusted binary update |
 
-## Installation
+Data is observed per interface, not summed across physical interfaces and VPN
+tunnels. Windows uses native IP Helper API (`GetIfTable2`, `GetAdaptersAddresses`,
+`GetBestInterfaceEx`, TCP/UDP owner tables); Linux uses kernel counters, sysfs,
+getifaddrs and procfs. Missing metadata/capabilities are shown explicitly.
 
-### EndeavourOS / Arch Linux
+## Download
 
-Install build and runtime prerequisites from the system repositories:
+Releases: **[github.com/RiverFlow96/WireGauge/releases](https://github.com/RiverFlow96/WireGauge/releases)**.
+
+The v0.5 native build workflow produces these x86-64 assets. They appear in the
+release only after both native runners compile, test and verify their packages;
+a source tag alone does not mean binary assets are available.
+
+| System | Release asset | Requirements |
+| --- | --- | --- |
+| Linux | `WireGauge-v0.5.0-linux-x86_64.AppImage` | x86-64 Linux desktop, compatible glibc/WebKitGTK runtime; FUSE or extraction mode |
+| Windows | `WireGauge-v0.5.0-windows-x86_64-setup.exe` | x86-64 Windows 10/11, Microsoft Edge WebView2 (bootstrapper included by installer configuration) |
+| Both | `SHA256SUMS` | Verify download integrity |
+
+The checksums are **not code-signing certificates**. No Windows Authenticode or
+Linux signed binary trust is claimed. The installer is intended for the current
+Windows user and does not request elevated network capture. Check your release
+asset against `SHA256SUMS` before opening it.
+
+### Linux AppImage
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing
+chmod +x WireGauge-v0.5.0-linux-x86_64.AppImage
+./WireGauge-v0.5.0-linux-x86_64.AppImage
+```
+
+If FUSE is unavailable, try `--appimage-extract-and-run`. The native window owns
+the Rust backend on a private pipe; closing the window stops its owned process.
+AppImage does not install the privileged helper or a persistent system service.
+
+### Windows
+
+Download the NSIS `setup.exe` from the release. In PowerShell:
+
+```powershell
+Get-FileHash .\WireGauge-v0.5.0-windows-x86_64-setup.exe -Algorithm SHA256
+```
+
+Compare it with the corresponding `SHA256SUMS` entry, then run the installer.
+Open **WireGauge** from the Start menu. No Python or Node installation is needed.
+An unsigned new executable can show a Windows reputation warning; verify the
+source and checksum before deciding to run it.
+
+Windows installation and real networking API execution must pass the
+native Windows CI job; local cross-compilation alone does not verify them.
+
+### Build or install from source (EndeavourOS / Arch Linux)
 
 ```bash
 sudo pacman -S --needed base-devel rust webkit2gtk-4.1 pkgconf openssl curl librsvg python iproute2 iputils nethogs polkit
-```
-
-Download a source archive from [Releases](https://github.com/RiverFlow96/WireGauge/releases) or clone the repository:
-
-```bash
 git clone https://github.com/RiverFlow96/WireGauge.git
 cd WireGauge
 ./install.sh --background --capture-support
-```
-
-Open **WireGauge** from the application launcher, or run:
-
-```bash
 ~/.local/bin/wiregauge open
 ```
 
-The installer builds the Rust collector and Tauri window before replacing the user
-installation. It optionally installs a systemd user service (`--background`) and
-the fixed privileged process-capture helper (`--capture-support`). Only the optional
-helper installation requests `sudo`; the GUI, collector, API and database run as the
-normal user. A build needs Cargo's dependencies and the WebKitGTK development SDK.
+The installer builds the Rust backend and Tauri application first. It creates a
+desktop launcher and optional user systemd service (`--background`). The optional
+Linux capture helper (`--capture-support`) is fixed, root-owned and explicitly
+installed with permission. Python is used only by developer tooling and, if
+necessary, the compatibility helper that safely stops an identified pre-v0.5
+Python daemon. The new installed backend and service do not require it.
 
-No Chrome installation or external browser is required to run the desktop app.
-A graphical Polkit agent is needed for in-window capture authorization. On Hyprland,
-see the [Spanish installation and troubleshooting guide](docs/guide.es.md).
+The Linux source installer reuses the existing WireGauge/Vigía/FlowNet SQLite
+directory and retains the previous application for recovery. The AppImage
+uses the same local data path, but must not run alongside another active backend.
 
-**Upgrading an existing FlowNet or Vigía installation?** The installer recognizes
-legacy services and reuses their data directory. It preserves the observed traffic
-history and backs up the old launcher.
-
-### Updates and releases
-
-Source archives are available independently of the binary update channel. The
-in-app **Settings → Updates** panel is deliberately gated: a public release alone
-does not make a binary update trusted. It requires signed whole-app assets and an
-independently provisioned public signing key. It never runs downloaded shell scripts
-or updates the privileged helper silently.
-
-Until that channel is provisioned, install a newer source release with the command
-above. The [maintainer and rollback instructions](docs/guide.es.md#centro-de-actualizaciones-032)
-describe the verified staging, atomic exchange and rollback process.
+See the [Spanish guide](docs/guide.es.md) for setup, troubleshooting, optional
+capture, source-update signing and rollback.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Kernel["Linux network counters"] --> Rust["Rust collector"]
-    Rust -->|Local bounded pipe| API["Python monitor + loopback API"]
-    API --> SQLite[("SQLite history + preferences")]
-    Capture["NetHogs via fixed privileged helper"] -->|Process counters| API
-    API -->|Private session URL| UI["Native Tauri / WebKitGTK window"]
-    UI -->|Explicit action| API
-    API -. Optional request .-> Proton["Official Proton VPN CLI"]
+    Linux["Linux kernel / procfs / sysfs"] --> Core["Rust platform observations"]
+    Win["Windows IP Helper API"] --> Core
+    Core --> Backend["Rust monitor + private loopback HTTP"]
+    Backend --> SQLite[("SQLite history + preferences")]
+    Capture["Linux fixed privileged NetHogs helper"] -->|Bounded process counters| Backend
+    Backend -->|Private session pipe and URL| UI["Native Tauri window"]
+    UI -->|Explicit action| Backend
+    Backend -. Linux optional .-> Proton["Official Proton VPN CLI"]
 ```
 
-| Component | Responsibility |
+| Source | Responsibility |
 | --- | --- |
-| `native/` | Linux counters, deltas, monotonic time and the fixed capture helper in Rust |
-| `wiregauge/` | Monitoring API, process attribution, settings, updater and SQLite persistence |
-| `wiregauge/static/` | Accessible local dashboard, charts, VPN atlas and themes without runtime frontend dependencies |
-| `desktop/` | Tauri 2 native window with WebKitGTK, restricted same-origin navigation and CSV exports |
+| `native/src/platform/` | Native Linux and Windows observations, counters, routes and connections |
+| `native/src/store.rs`, `monitor.rs` | SQLite compatibility, measured deltas, history, settings and data budgets |
+| `native/src/server.rs`, `bin/wiregauge-backend.rs` | Rust loopback API, private sessions, lifecycle and file locks |
+| `native/src/capture.rs`, `bin/wiregauge-capture.rs` | Linux process accounting and fixed privileged helper |
+| `native/src/updater.rs`, `operations.rs` | Explicit network operations, trusted-source updater, installer release checks |
+| `wiregauge/static/` | Local HTML/CSS/JS dashboard, charts and offline atlas |
+| `desktop/` | Tauri native WebKitGTK (Linux) / WebView2 (Windows) shell, no generic execution IPC |
 
-The API listens only on loopback and uses a private session URL, Host/Origin checks,
-bounded input, and a distinct token for process ingestion. The Tauri shell does not
-expose general command-execution IPC.
+## Privacy and security
 
-## Privacy and limits
+- Only this host is measured. Tunnel/physical totals are not added together.
+  Unobserved usage and unsupported per-process measurements are not fabricated.
+- Linux capture uses NetHogs through explicitly authorized Polkit. The GUI,
+  API, database and Windows process/socket reading require no root privileges.
+  No payloads, visited URLs, credentials or process command lines are retained.
+- IP geolocation is optional and sends the public exit IP to ipwho.is only
+  when requested. Proton CLI actions are Linux-only, explicit, and depend on
+  an authenticated official client and supported plan. No kill-switch changes.
+- The local API verifies the session token, Host, Origin and request sizes.
+  Static routes are allowlisted; CSP prevents arbitrary scripts from loading.
+  Tauri rejects external navigation and exposes no general shell execution.
+- SQLite preserves local history and configuration. Locking, no-follow file
+  access, schema compatibility and ownership checks protect migrations.
+- Linux source-installed signed updates verify an independently provisioned
+  Ed25519 key, manifest and SHA-256, exact ZIP contents, and use atomic swap
+  with rollback. AppImage and Windows installers are manual; no code-signing
+  or automatic trusted binary update is assumed. The privileged helper is not
+  updated silently.
+- Monthly budgets are visual alerts, not traffic throttling.
 
-- Traffic counters measure **this Linux host**, not an entire router or all devices
-  on the network. Physical and VPN tunnel totals are not added together.
-- Data is recorded from the start of observation. WireGauge cannot recover usage
-  before capture began, and some short-lived or encapsulated traffic may not be
-  attributable to a process.
-- No packet payloads, visited URLs, process arguments, WireGauge account or AI use.
-  Data and preferences are stored in local SQLite; no background telemetry.
-- Public IP/ISP geolocation is requested only on demand via ipwho.is. An IP country
-  is an approximate exit-location indicator, not a physical location or a verified VPN server.
-- VPN control requires the official Proton VPN CLI and a signed-in Proton client.
-  Specific country selection depends on the user's plan; free-plan users can request
-  the recommended server. WireGauge never changes the kill switch or edits VPN credentials.
-- The budget only displays visual warnings; there is no bandwidth throttling or
-  automatic disconnection. Gateway diagnostics are opt-in.
-- Signed binary updates require a trusted signing key; the root-owned capture helper
-  remains a separate, explicitly authorized installation.
+[Security review and validation](docs/security-review-0.5.md) · [MIT license](LICENSE).
 
-Regenerate the two [promotional graphics](docs/media/README.md) locally without external assets.
-
-See the [full guide](docs/guide.es.md#limitaciones-y-privacidad) for details and
-uninstallation instructions.
-
-## Development
-
-Run the Python and JavaScript checks from the project root:
+## Development and verification
 
 ```bash
-python3 -m unittest discover -s tests -v
+cargo test --locked --manifest-path native/Cargo.toml --features backend
+cargo build --locked --manifest-path native/Cargo.toml --features backend --bin wiregauge-backend
+python3 tests/native_backend_check.py native/target/debug/wiregauge-backend
 node --check wiregauge/static/app.js
 node tests/atlas_check.js
 node tests/personalization_check.js
+cargo test --locked --manifest-path desktop/Cargo.toml
+cargo audit --file native/Cargo.lock
+cargo audit --file desktop/Cargo.lock
 ```
 
-Build and test native components on a Linux machine with the prerequisites above:
+The Python command above is a **development-only** cross-platform contract test
+using a temporary database; it does not supply any app runtime. For optional
+browser verification, set `WIREGAUGE_TEST_CHROMIUM` to a local Chromium executable
+and rerun the contract test. Tests never request actual privileged capture,
+connect to Proton, or send real public-IP lookups.
 
-```bash
-cargo test --locked --manifest-path native/Cargo.toml
-cargo test --manifest-path desktop/Cargo.toml
-cargo build --locked --release --manifest-path native/Cargo.toml
-cargo build --release --manifest-path desktop/Cargo.toml
-```
-
-For the optional browser regression test, install Playwright and Chromium,
-then run `PYTHONPATH=. python3 tests/browser_check.py`. This renders the same
-local web interface used by Tauri, with synthetic telemetry.
-
-**Validation:** v0.4.0 passed 75 Python tests, JavaScript atlas and personalization
-checks, source syntax checks and a Chromium smoke test across all seven views,
-including mobile layout, theme and persistence. The README previews were rendered
-from the actual loopback dashboard with synthetic data. Real privileged capture, Proton connections and
-the Tauri/Wayland installation require a suitable Linux desktop. Browser-rendered
-previews are not a substitute for those platform tests.
+Native packaging uses [the release workflow](.github/workflows/native-packages.yml)
+on Ubuntu and Windows runners. A manual workflow run produces artifacts but does
+not publish; a matching version tag can publish both verified packages together.
+See the security review for the exact locally verified and pending platform tests.
 
 ## Project history
 
 | Version | Milestone |
 | --- | --- |
+| [0.5.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.5.0) | Rust native backend, Windows platform and dual native packages |
 | [0.4.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.4.0) | Startup radar and persistent dashboard personalization |
 | [0.3.2](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.3.2) | Signed whole-app update center and rollback |
 | [0.3.1](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.3.1) | Redesigned offline world atlas and legacy service migration fix |
 | [0.3.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.3.0) | WireGauge branding, Rust collector and VPN integration |
 | [0.2.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.2.0) | Vigía: native Tauri shell and instrument dashboard |
-| [0.1.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.1.0) | FlowNet: original local Linux monitoring application |
+| [0.1.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.1.0) | FlowNet: original local Linux monitor |
 
-Full release notes are maintained in [CHANGELOG.md](CHANGELOG.md).
-These versions retain their original source history.
+The prior Python backend and its original tests remain available in the
+historical v0.4.0 source tag; they are not used by the v0.5 runtime.
+See [CHANGELOG.md](CHANGELOG.md) and the [legacy documentation](docs/legacy-0.4-guide.es.md).
 
 ## Credits & license
 
 WireGauge is distributed under the [MIT license](LICENSE).
 Map geometry comes from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
-(public domain); the map is shipped locally. It uses Linux network counters,
+(public domain) and is shipped locally. The app uses Linux kernel observations,
+[Windows IP Helper API](https://learn.microsoft.com/windows/win32/iphlp/ip-helper-start-page),
 [NetHogs](https://github.com/raboof/nethogs), [Tauri](https://tauri.app/),
-[WebKitGTK](https://webkitgtk.org/) and optionally the official
+[WebKitGTK](https://webkitgtk.org/), WebView2 and optionally the official
 [Proton VPN CLI](https://protonvpn.com/support/use-linux-cli).
-The project is independent of Proton VPN and is not affiliated with the provider.
-The [technical references](docs/guide.es.md#fuentes-técnicas) link to their documentation.
+WireGauge is independent of Proton VPN and not affiliated with the provider.
 
 ---
 
-<sub>WireGauge · Local-first network observability for Linux.</sub>
+<sub>WireGauge · Local-first network observability for Linux and Windows.</sub>

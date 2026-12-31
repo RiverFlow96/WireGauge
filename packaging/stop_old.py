@@ -55,16 +55,35 @@ def lock_released(path, timeout=10):
         time.sleep(.1)
 
 
+def session_pid(path):
+    """Read a bounded, same-user legacy record via its verified inode.
+
+    O_NOFOLLOW avoids accepting symlinks; O_NONBLOCK avoids a raced FIFO
+    blocking installation. Older session files can be readable (0644), but
+    another account must not be able to modify the recorded PID.
+    """
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if (info.st_uid != os.getuid() or not stat.S_ISREG(info.st_mode)
+                or info.st_mode & 0o022 or not (0 < info.st_size <= 4096)):
+            return None
+        raw = os.read(fd, 4097)
+        if len(raw) > 4096:
+            return None
+        data = json.loads(raw)
+        return data.get("pid") if isinstance(data, dict) else None
+    finally:
+        os.close(fd)
+
+
 def stop_old(base, timeout=10):
     pending = []
     seen = set()
     for name in NAMES:
         session = base / name / "session.json"
         try:
-            info = session.lstat()
-            if info.st_uid != os.getuid() or not stat.S_ISREG(info.st_mode):
-                continue
-            pid = json.loads(session.read_text()).get("pid")
+            pid = session_pid(session)
             if type(pid) is not int or pid <= 1 or pid in seen:
                 continue
             # A pidfd prevents signaling a recycled PID after identity validation.
