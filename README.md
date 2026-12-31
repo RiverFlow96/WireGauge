@@ -9,7 +9,7 @@
 A native, local-first network monitor for Linux and Windows.
 Real bandwidth, local data history, process visibility and VPN insights, powered by Rust.
 
-**[v0.5.0](CHANGELOG.md)** · **[Linux / Windows](#download)** · **[MIT](LICENSE)**
+**[Source v0.5.1 (development)](CHANGELOG.md)** · **[Latest published v0.5.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.5.0)** · **[Linux / Windows](#download)** · **[MIT](LICENSE)**
 
 [Features](#features) · [Download](#download) · [Architecture](#architecture) · [Security](#privacy-and-security) · [Guía en español](docs/guide.es.md)
 
@@ -43,7 +43,7 @@ no WireGauge account, cloud subscription, telemetry or AI usage.
 | **Updates** | Signed source-install staging/atomic swap (trusted key required); AppImage manual releases | Manual NSIS release download and checksum; no automatic trusted binary update |
 
 Data is observed per interface, not summed across physical interfaces and VPN
-tunnels. Windows uses native IP Helper API (`GetIfTable2`, `GetAdaptersAddresses`,
+tunnels. The v0.5.1 development branch keeps real interface counters recording if metadata temporarily fails; it shows a partial state and suspends process attribution until route metadata recovers. Windows uses native IP Helper API (`GetIfTable2`, `GetAdaptersAddresses`,
 `GetBestInterfaceEx`, TCP/UDP owner tables); Linux uses kernel counters, sysfs,
 getifaddrs and procfs. Missing metadata/capabilities are shown explicitly.
 
@@ -65,6 +65,17 @@ The checksums are **not code-signing certificates**. No Windows Authenticode or
 Linux signed binary trust is claimed. The installer is intended for the current
 Windows user and does not request elevated network capture. Check your release
 asset against `SHA256SUMS` before opening it.
+
+### Upgrading from v0.4.0
+
+The legacy Python source updater looks only for a signed manifest, signature and
+source-install archive. It cannot discover the v0.5.0 AppImage/NSIS as an
+applicable update. Use the official v0.5.0 release once, or build the native
+source installer. Stop the old user service and close its window first.
+Do not delete your legacy SQLite database. The v0.5.1 development updater
+shows the actual latest stable version, and when a newer verified-listing
+installer and SHA256SUMS exist, offers them as a manual option. This does not
+make unsigned binaries trusted or executable automatically.
 
 ### Linux AppImage
 

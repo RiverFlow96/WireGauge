@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - 'feat/rust-cross-platform'
+      - 'feat/native-accounting-hardening'
     tags:
       - 'v[0-9]*'
 
@@ -101,6 +102,14 @@ jobs:
       - name: Native Rust tests (actual host)
         shell: pwsh
         run: cargo test --locked --manifest-path native/Cargo.toml --features backend --target '${{ matrix.target }}'
+      - name: Offline interface contract tests
+        shell: pwsh
+        run: |
+          node tests/atlas_check.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/personalization_check.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/update_discovery_check.js
       - name: Atomic source installer and legacy migration tests (Linux)
         if: matrix.platform == 'linux'
         shell: bash

@@ -91,6 +91,19 @@ salvo que el usuario decida expresamente eliminar la carpeta de datos.
 ## Actualización de releases
 
 Ajustes → Actualizaciones consulta manualmente el canal estable de GitHub.
+
+Si tienes la **0.4.0**, el actualizador legado busca exclusivamente un paquete
+fuente firmado (manifiesto JSON, firma Ed25519 y ZIP). La release 0.5.0 contiene
+AppImage/NSIS y SHA256SUMS; por eso el botón antiguo no la ofrece aunque exista.
+Esta transición requiere una única actualización manual desde la release oficial
+o el instalador fuente. Cierra la app anterior y, si existe el servicio:
+```bash
+systemctl --user stop wiregauge.service
+```
+No elimines SQLite ni los directorios de historial. En la rama 0.5.1 se muestra
+la última versión publicada tanto si coincide como si hay una nueva, y se ofrece
+descarga manual alternativa cuando no existe paquete fuente firmado. El paquete
+fuente sigue exigiendo firma y clave independientemente provisionada.
 Windows y AppImage indican el nuevo instalador si existe; el usuario verifica
 checksum y actualiza manualmente. No existe ejecución automática de archivos
 descargados ni firma de código verificada.

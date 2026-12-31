@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 — en desarrollo
+- Los contadores de interfaz siguen registrándose si falla la consulta de metadatos; se muestra el estado parcial y se suspende atribución hasta recuperar la ruta. No se inventan túneles, direcciones ni velocidades.
+- Se rechazan muestras vacías o no monotónicas sin perder la referencia de contadores; el protocolo WG1 evita emitir cabeceras parciales por claves inválidas.
+- Índices SQLite por adaptador para consultas de historial, minutos y aplicaciones, conservando las tablas y datos anteriores.
+- Actualizaciones: muestra la última publicación aunque coincida con la instalada, distingue errores de consulta y publicaciones sin paquete compatible, y presenta un AppImage/instalador manual compatible con su SHA256SUMS. No habilita instalación automática sin firma ni convierte el actualizador legado en uno binario.
+
 ## 0.5.0 — 2026-12-31
 - Marca lateral completa en escritorio y móvil: dimensiones responsivas, sin recortar el nombre; rail de iconos solo en el breakpoint compacto.
 - Nueva presentación de inicio: logo oficial, radar y nombre animados, transición hacia la barra lateral; se omite al interactuar o reducir movimiento. Sin simular carga ni detener la medición.
