@@ -1,4 +1,8 @@
 # Changelog
+## 0.3.1 — 2026-12-31
+- Atlas VPN de ancho completo: mapa cartográfico, retícula, marcadores de país y leyenda diferenciada para última IP verificada y destino. Selección por mapa o teclado, diseño claro/oscuro y reflujo móvil.
+- El instalador reconoce daemons antiguos que usan una carpeta de historial con otro nombre. Espera la liberación real del bloqueo sin eliminar historial o archivos de sesión; aborta con explicación si no se libera.
+
 ## 0.3.0 — 2026-12-31
 - Renombrado a **WireGauge**, con datos históricos de Vigía/FlowNet conservados.
 - Colector Rust compilado: lectura del kernel y deltas monotónicos, con protocolo acotado y reinicio limpio. SQLite/API se mantienen temporalmente en Python.

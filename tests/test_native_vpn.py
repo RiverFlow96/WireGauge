@@ -71,7 +71,14 @@ class VPNTests(unittest.TestCase):
         data=json.loads((Path(__file__).parents[1]/"wiregauge/static/world.json").read_text())
         codes={x["code"] for x in data};self.assertGreater(len(codes),150)
         self.assertTrue({"CU","US","DE","NL","SG","JP"}<=codes)
-        for x in data:self.assertTrue(x.get("path") or x.get("point"))
+        from tools.map_anchors import inside
+        self.assertEqual(len(codes),len(data))
+        for x in data:
+            self.assertTrue(x.get("path") or x.get("point"))
+            a,b=x["anchor"]
+            self.assertTrue(0<=a<=900 and 0<=b<=375,x["code"])
+            if x.get("path"):self.assertTrue(inside(x["path"],x["anchor"]),x["code"])
+            else:self.assertEqual(x["anchor"],x["point"])
 
 class CaptureTests(unittest.TestCase):
     def test_desktop_capture_without_terminal(self):

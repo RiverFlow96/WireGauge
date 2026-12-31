@@ -66,6 +66,7 @@ Requisitos opcionales en Arch: `sudo pacman -S --needed proton-vpn-cli`, Network
 ```bash
 python3 -m unittest discover -s tests -v
 node --check wiregauge/static/app.js
+node tests/atlas_check.js
 cargo test --locked --manifest-path native/Cargo.toml
 cargo build --locked --release --manifest-path native/Cargo.toml
 cargo test --manifest-path desktop/Cargo.toml
@@ -79,6 +80,12 @@ PYTHONPATH=. python3 tests/browser_check.py
 ```
 
 El colector Rust fue compilado y ejecutado, y se validó su protocolo contra Linux. Los contratos de captura/VPN se probaron con procesos simulados; no se ejecutó una conexión real de Proton ni captura privilegiada en el laboratorio. Consultas IP reales, autorización Polkit, GUI Tauri y Wayland reales necesitan probarse en EndeavourOS. No se declara que la ventana Tauri haya sido compilada en el laboratorio cuando el SDK no está instalado.
+
+
+### Atlas VPN 0.3.1
+El mapa de Natural Earth ocupa todo el ancho disponible. Los meridianos y paralelos, los colores claro/oscuro y los marcadores se calculan localmente. El anillo verde representa el **último país verificado por IP**, no un servidor específico ni la ubicación física exacta. El rombo cian y el contorno discontinuo marcan el país seleccionado; ambos pueden coincidir. La selección por teclado se realiza desde el selector de destino. Ninguna selección ejecuta Proton ni consulta tu IP por sí sola.
+
+El actualizador reconoce FlowNet, Vigía o WireGauge aunque el proceso antiguo esté usando una carpeta de datos de otro nombre histórico. Envía SIGTERM únicamente tras comprobar UID, ejecutable Python y módulo/argumentos exactos, y utiliza pidfd para evitar una PID reciclada. Comprueba el bloqueo existente y, si no se libera, aborta sin borrar nada.
 
 ## Fuentes técnicas
 - [Tauri 2: requisitos](https://v2.tauri.app/start/prerequisites/)

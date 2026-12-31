@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wiregauge-linux"
-version = "0.3.0"
+version = "0.3.1"
 description = "Monitor local de red para Linux: tráfico, aplicaciones e historial"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -15,7 +15,7 @@
   </nav>
   <div class="section-label secondary">SISTEMA</div>
   <nav><button class="nav" data-view="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m10 3 4 0 1 3 3 1 3 3-2 2 2 2-3 3-3 1-1 3h-4l-1-3-3-1-3-3 2-2-2-2 3-3 3-1z"/></svg>Ajustes</button></nav>
-  <div class="sidebar-bottom"><div class="privacy"><span class="dot"></span><div><b>Modo local</b><small>Sin telemetría ni IA</small></div></div><div class="version">VERSIÓN 0.3.0</div></div>
+  <div class="sidebar-bottom"><div class="privacy"><span class="dot"></span><div><b>Modo local</b><small>Sin telemetría ni IA</small></div></div><div class="version">VERSIÓN 0.3.1</div></div>
 </aside>
 <main id="main-content">
 <header class="topbar"><div class="breadcrumb">Monitor de red <span> / </span><b id="crumb">Vista general</b></div><div class="top-actions"><span id="health" class="pill" role="status" aria-live="polite"><span class="dot"></span>Conectando</span><label class="select-wrap"><span class="sr-only">Interfaz de medición</span><select id="iface"><option value="auto">Automática</option></select></label></div></header>
@@ -60,14 +60,38 @@
 <section id="vpn-page" class="view">
 <div class="page-heading"><div><h1>Proton VPN</h1><p>Selecciona una ubicación de salida mediante el cliente oficial de Proton.</p></div><button class="button secondary-btn" id="vpn-refresh">Actualizar estado</button></div>
 <div class="vpn-grid">
-<article class="card map-card"><div class="card-head"><div><h2>Mapa de destinos</h2><p>Selecciona un país o elígelo en la lista. La disponibilidad depende de tu plan.</p></div><span class="badge" id="vpn-cli-status">Sin comprobar</span></div>
-<div class="world-frame"><svg id="world-map" viewBox="0 0 900 375" role="group" aria-label="Mapa mundial interactivo de destinos VPN"></svg></div><div class="chart-footer"><span><i class="legend rx"></i> IP verificada</span><span>Contorno resaltado: objetivo seleccionado</span><span class="push">Natural Earth 1:110m · sin conexión</span></div>
+<article class="card map-card" aria-labelledby="atlas-heading">
+  <div class="card-head atlas-head"><div><div class="atlas-kicker">ATLAS DE RED <span>•</span> FUERA DE LÍNEA</div><h2 id="atlas-heading">Mapa de destinos</h2><p>Selecciona un país en el mapa o en el selector inferior.</p></div><span class="badge" id="vpn-cli-status">Sin comprobar</span></div>
+  <div class="world-frame">
+    <svg id="world-map" viewBox="-34 -10 948 395" role="img" aria-label="Mapa de países. El selector País de destino permite seleccionar con el teclado.">
+      <title>Atlas mundial de destinos y última ubicación IP verificada</title>
+      <g id="map-grid" aria-hidden="true"></g>
+      <g id="map-countries"></g>
+      <g id="map-annotations" aria-hidden="true"></g>
+      <g id="map-markers" aria-hidden="true"></g>
+    </svg>
+    <div class="map-wait" id="map-wait" role="status">Cargando mapa local…</div>
+  </div>
+  <div class="atlas-legend"><div class="atlas-key"><span class="map-key verified-key" aria-hidden="true"></span>Última IP verificada</div><div class="atlas-key"><span class="map-key target-key" aria-hidden="true"></span>Destino seleccionado</div><span class="atlas-source">Natural Earth 1:110m · sin mapas externos</span></div>
+  <div class="atlas-summary">
+    <div class="atlas-readout"><div class="atlas-label"><span class="map-key verified-key" aria-hidden="true"></span> SALIDA VERIFICADA</div><strong id="map-current-country">Sin verificar</strong><small id="map-current-detail">Verifica tu IP para marcar la ubicación.</small></div>
+    <div class="atlas-readout"><div class="atlas-label"><span class="map-key target-key" aria-hidden="true"></span> DESTINO</div><strong id="map-selected-country">Sin seleccionar</strong><small id="map-selected-detail">Cambiar la selección no cambia tu conexión.</small></div>
+  </div>
 </article>
-<article class="card vpn-controls"><h2>Conexión</h2><dl class="details"><div><dt>Túnel detectado</dt><dd id="vpn-tunnel">—</dd></div><div><dt>País verificado</dt><dd id="vpn-current-country">Sin consultar</dd></div></dl>
+<article class="card vpn-controls"><div class="card-head"><div><h2>Conexión</h2><p>Gestiona tu destino con el cliente oficial.</p></div></div>
+<div class="vpn-control-layout">
+<div class="vpn-control-column">
+<dl class="details"><div><dt>Túnel detectado</dt><dd id="vpn-tunnel">—</dd></div><div><dt>País verificado</dt><dd id="vpn-current-country">Sin consultar</dd></div></dl>
+<button class="button secondary-btn full" id="vpn-check-ip">Verificar país e IP pública</button><p class="micro">La verificación opcional comparte tu IP con ipwho.is.</p>
+</div>
+<div class="vpn-control-column">
 <label for="vpn-country">País de destino</label><select id="vpn-country"><option value="">Selecciona un país</option></select>
 <label class="check-row"><input id="vpn-paid" type="checkbox"> Mi plan permite seleccionar países (Plus)</label>
-<button class="button primary full" id="vpn-connect" disabled>Conectar al país</button><button class="button secondary-btn full" id="vpn-fastest">Conectar al servidor recomendado</button>
-<p class="micro">En Free, Proton controla la elección del servidor. No se desactiva el kill switch ni se cambia de plan.</p><p id="vpn-result" role="status">La conexión solo cambia cuando lo solicitas.</p><button class="button secondary-btn full" id="vpn-check-ip">Verificar país e IP pública</button><p class="micro">La verificación opcional comparte tu IP con ipwho.is.</p></article></div>
+<div class="vpn-actions"><button class="button primary full" id="vpn-connect" disabled>Conectar al país</button><button class="button secondary-btn full" id="vpn-fastest" disabled>Servidor recomendado</button></div>
+<p class="micro">En Free, Proton controla la elección del servidor. No se desactiva el kill switch ni se cambia de plan.</p>
+</div></div>
+<p id="vpn-result" role="status">La conexión solo cambia cuando lo solicitas.</p></article>
+</div>
 <article class="card"><h2>Medición dentro de la VPN</h2><p class="micro">Los totales de interfaz física y la atribución por aplicación del túnel son métricas distintas. No se suman para evitar duplicar tráfico. Configuraciones OpenVPN manuales también se detectan; el cambio de país requiere Proton CLI con sesión iniciada.</p></article>
 </section>
 <section id="history" class="view">

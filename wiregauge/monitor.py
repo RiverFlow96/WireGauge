@@ -83,7 +83,7 @@ class Monitor:
             budget=cfg["budget_gb"]*1_000_000_000
             for row in self.net.get("interfaces",[]):
                 if row["name"] in self.current: row.update(self.current[row["name"]])
-            return dict(version="0.3.0",collector="rust" if self.native else "python",started=self.started,now=time.time(),error=self.error or ("Colector sin muestras recientes" if self.last_sample is not None and time.time()-self.last_sample>8 else None),config=cfg,selected=iface,
+            return dict(version="0.3.1",collector="rust" if self.native else "python",started=self.started,now=time.time(),error=self.error or ("Colector sin muestras recientes" if self.last_sample is not None and time.time()-self.last_sample>8 else None),config=cfg,selected=iface,
                 **copy.deepcopy(self.net),live=rates[-1] if rates else {"rx":0,"tx":0,"ts":None},series=rates,
                 totals=totals,history=self.store.history(iface or "",30),minutes=self.store.minutes(iface or "",1),
                 apps=apps,app_interface=app_iface,capture_control=self.capture_manager.state() if self.capture_manager else {"available":False,"phase":"idle"},capture={"active":active,"interface":app_iface,"last":capture.get("wall"),

@@ -16,3 +16,6 @@ Foco visible, navegación semántica, etiquetas accesibles, estado explícito, c
 
 ## VPN e interfaz de datos 0.3
 Mapa offline de Natural Earth, selector de países accesible equivalente y estados de conexión explícitos. Las tablas tienen table-layout fijo, overflow local y elipsis; la interfaz física y el túnel están etiquetados por separado. Sin dependencia de mapas externos. La búsqueda de base de datos de la skill no estaba disponible; se usa la guía manual de accesibilidad y densidad de información, sin atribuir un resultado de búsqueda inexistente.
+
+## Atlas VPN 0.3.1
+Atlas a ancho completo, oceanos carbón/petróleo y tierras salvia, retícula geográfica tenue y etiquetas oceánicas. Salida IP verificada: anillo verde y sombreado. Destino elegido: rombo cian y borde discontinuo; no implica conexión. Dos lecturas textuales, selector nativo accesible, estado vacío/error explícito, movimiento reducido y sin mapas remotos. Los marcadores son puntos interiores calculados por país, nunca la ubicación física de la IP.

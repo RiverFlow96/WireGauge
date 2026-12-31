@@ -30,7 +30,7 @@ class ServerTests(unittest.TestCase):
     def assert_http(self,code,func):
         with self.assertRaises(error.HTTPError) as context:func()
         self.assertEqual(context.exception.code,code)
-    def test_health(self):self.assertEqual(json.loads(self.get("api/health")[0]),{"ok":True,"version":"0.3.0"})
+    def test_health(self):self.assertEqual(json.loads(self.get("api/health")[0]),{"ok":True,"version":"0.3.1"})
     def test_state_real_delta(self):
         self.raw={"eth0":raw(120,240),"tun0":raw(600,800)};self.monitor.sample(now=102)
         data=json.loads(self.get("api/state")[0])

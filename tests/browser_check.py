@@ -21,7 +21,7 @@ def main():
         mon.ingest({"interface":"wlan0","rows":rows})
         mon.series["wlan0"]=deque([{"ts":time.time()-119+i,"rx":100_000+((i*76483)%2200000),"tx":40000+((i*9382)%400000)} for i in range(120)],maxlen=120)
         store.save_config({"budget_gb":10})
-        mon.geo={"ip":"192.0.2.42","country":"Datos de prueba","city":"","isp":"Proveedor de prueba","checked":time.time()}
+        mon.geo={"ip":"192.0.2.42","country":"Alemania","code":"DE","city":"","isp":"Proveedor de prueba","checked":time.time()}
         server,_,token=make_server(store,monitor=mon)
         t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
         url=f"http://127.0.0.1:{server.server_address[1]}/{token}/"
@@ -41,7 +41,16 @@ def main():
                 page.get_by_role("button",name="Conexiones",exact=True).click();page.wait_for_function("!document.querySelector('#socket-count').textContent.includes('Cargando')")
                 page.get_by_role("button",name="VPN",exact=True).click();page.wait_for_function("document.querySelectorAll('#world-map [data-code]').length>150")
                 page.locator("#vpn-country").select_option("US");assert page.locator('#world-map [data-code="US"]').evaluate("e=>e.classList.contains('target')")
+                assert page.locator('#world-map [data-code="DE"]').evaluate("e=>e.classList.contains('verified')")
+                assert page.locator("#map-selected-country").inner_text().strip()
+                assert page.locator("#map-current-country").inner_text()=="Alemania"
+                assert page.locator("#map-markers .atlas-marker").count()==2
+                assert page.locator("#vpn-connect").is_disabled()
                 page.screenshot(path="test-artifacts/vpn-fixture.png",full_page=True)
+                page.set_viewport_size({"width":390,"height":844})
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                page.screenshot(path="test-artifacts/vpn-mobile-fixture.png",full_page=True)
+                page.set_viewport_size({"width":1400,"height":900})
                 page.get_by_role("button",name="Historial",exact=True).click();page.wait_for_function("document.querySelectorAll('#history-body tr').length===30")
                 page.locator("#history-days").select_option("7");page.wait_for_function("document.querySelectorAll('#history-body tr').length===7")
                 page.get_by_role("button",name="Ajustes",exact=True).click();page.locator("#theme").select_option("light");page.locator("#budget").fill("25");page.get_by_role("button",name="Guardar ajustes").click();page.wait_for_function("document.documentElement.dataset.theme==='light'")

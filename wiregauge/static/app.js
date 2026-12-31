@@ -66,43 +66,102 @@ $("settings-form").addEventListener("submit",async e=>{e.preventDefault();try{aw
 $("diagnostic").addEventListener("click",async()=>{const b=$("diagnostic");b.disabled=true;put("diagnostic-result","Midiendo…");try{const d=await request("api/diagnostics",{});put("diagnostic-result",d.error||("Gateway "+d.gateway+" · Latencia media: "+(d.latency_ms===null?"sin respuesta":nf.format(d.latency_ms)+" ms")+" · Pérdida: "+nf.format(d.loss_percent)+"%"))}catch{put("diagnostic-result","No se pudo realizar la prueba.")}finally{b.disabled=false}});
 document.querySelectorAll("[data-range]").forEach(b=>b.addEventListener("click",()=>{liveRange=Number(b.dataset.range);document.querySelectorAll("[data-range]").forEach(x=>{x.classList.toggle("active",x===b);x.setAttribute("aria-pressed",x===b?"true":"false")});if(state)drawLive()}));
 $("pause").addEventListener("click",()=>{graphPaused=!graphPaused;pausedSeries=graphPaused?(state?.series||[]).map(x=>({...x})):null;$("pause").textContent=graphPaused?"Reanudar gráfica":"Pausar gráfica";$("pause").setAttribute("aria-pressed",graphPaused?"true":"false");if(state){if(!graphPaused)renderState();else drawLive()}});
-let vpnData=null,worldLoaded=false,vpnBusy=false;
+let vpnData=null,worldLoaded=false,worldLoading=null,vpnBusy=false;
+const mapRows=new Map();
+function mapText(group,attrs,label){const t=svg("text",attrs);t.textContent=label;group.append(t)}
+function drawAtlasGrid(){
+    const grid=$("map-grid"),labels=$("map-annotations");
+    grid.replaceChildren();labels.replaceChildren();
+    for(let lon=-180;lon<=180;lon+=30){
+        const x=(lon+180)*2.5;
+        grid.append(svg("line",{x1:x,x2:x,y1:0,y2:375,class:"atlas-grid-line"}));
+        if(lon!==-180&&lon!==180)mapText(labels,{x,y:384,"text-anchor":"middle",class:"atlas-coordinate"},lon===0?"0°":Math.abs(lon)+"°"+(lon<0?" O":" E"));
+    }
+    for(let lat=-60;lat<=60;lat+=30){
+        const y=(85-lat)*2.5;
+        grid.append(svg("line",{x1:0,x2:900,y1:y,y2:y,class:lat===0?"atlas-equator":"atlas-grid-line"}));
+        mapText(labels,{x:-6,y:y+3,"text-anchor":"end",class:"atlas-coordinate"},lat===0?"0°":Math.abs(lat)+"°"+(lat<0?" S":" N"));
+    }
+    for(const [x,y,name] of [[75,246,"OCÉANO PACÍFICO"],[332,165,"ATLÁNTICO"],[641,266,"ÍNDICO"],[852,242,"PACÍFICO"]]){
+        mapText(labels,{x,y,"text-anchor":"middle",class:"atlas-ocean"},name);
+    }
+}
+function mapMarker(code,kind){
+    const row=mapRows.get(code);
+    if(!row||!row.anchor)return;
+    const [x,y]=row.anchor,g=svg("g",{transform:"translate("+x+" "+y+")",class:"atlas-marker "+kind});
+    if(kind==="origin"){
+        g.append(svg("circle",{r:11,class:"atlas-pin-halo"}),svg("circle",{r:6,class:"atlas-pin-ring"}),svg("circle",{r:2.5,class:"atlas-pin-core"}));
+    }else{
+        g.append(svg("path",{d:"M 0,-13 L 13,0 L 0,13 L -13,0 Z",class:"atlas-pin-target"}));
+    }
+    const title=svg("title",{});title.textContent=row.label+" · "+(kind==="origin"?"Última IP verificada":"Destino seleccionado");g.append(title);
+    $("map-markers").append(g);
+}
 function markMap(){
-    const selected=$("vpn-country").value,verified=state?.geo?.code;
+    const selected=$("vpn-country").value,geo=state?.geo||{},verified=geo.error?"":geo.code||"";
     const map=$("world-map");const markerKey=selected+"|"+verified;
-    if(map.dataset.markerKey!==markerKey){map.dataset.markerKey=markerKey;
-    $("world-map").querySelectorAll("[data-code]").forEach(p=>{
-        p.classList.toggle("target",p.dataset.code===selected);
-        p.classList.toggle("verified",p.dataset.code===verified);
-        p.setAttribute("aria-pressed",p.dataset.code===selected?"true":"false");
-    });}
+    if(map.dataset.markerKey!==markerKey){
+        map.dataset.markerKey=markerKey;
+        for(const p of $("map-countries").querySelectorAll("[data-code]")){
+            p.classList.toggle("target",p.dataset.code===selected);
+            p.classList.toggle("verified",p.dataset.code===verified);
+        }
+        $("map-markers").replaceChildren();
+        // On the same country the cyan diamond surrounds the verified green ring.
+        mapMarker(verified,"origin");mapMarker(selected,"destination");
+    }
+    const selectedRow=mapRows.get(selected);
+    const currentName=(!geo.error&&geo.country)||mapRows.get(verified)?.label||"Sin verificar";
+    put("map-current-country",currentName);
+    put("map-current-detail",geo.error?"Última consulta sin resultado.":!geo.checked?"Verifica tu IP para marcar la ubicación.":(!mapRows.has(verified)?"País verificado sin marcador en este mapa.":"Consulta "+new Date(geo.checked*1000).toLocaleTimeString("es-ES")+" · ubicación por país"));
+    put("map-selected-country",selectedRow?.label||"Sin seleccionar");
+    put("map-selected-detail",selectedRow?(selected===verified?"Coincide con la última IP verificada.":"Selección local; no confirma conexión."):"Cambiar la selección no cambia tu conexión.");
     $("vpn-connect").disabled=vpnBusy||!vpnData?.available||!selected||!$("vpn-paid").checked;
     $("vpn-fastest").disabled=vpnBusy||!vpnData?.available;
 }
 function renderVpn(){
     if(!state)return;
     put("vpn-tunnel",(state.tunnels||[]).join(", ")||"No detectado");
-    put("vpn-current-country",state.geo?.country||"Sin verificar");markMap();
+    put("vpn-current-country",state.geo?.error?"Sin verificar":state.geo?.country||"Sin verificar");markMap();
 }
-async function loadVpn(){
-    try {
-        vpnData=await request("api/vpn");put("vpn-cli-status",vpnData.available?"CLI detectada":"CLI no instalada");
-        if(!worldLoaded){
+async function loadAtlas(){
+    if(worldLoaded)return;
+    if(worldLoading)return worldLoading;
+    show("map-wait",true);put("map-wait","Cargando mapa local…");
+    worldLoading=(async()=>{
+        try{
             const rows=await request("world.json");let names;try{names=new Intl.DisplayNames(["es"],{type:"region"})}catch{}
             const countries=rows.map(x=>({...x,label:names?.of(x.code)||x.name})).sort((a,b)=>a.label.localeCompare(b.label,"es"));
-            const root=$("world-map");
+            const root=$("map-countries"),select=$("vpn-country");
+            const shapes=document.createDocumentFragment(),options=document.createDocumentFragment();
+            drawAtlasGrid();
             for(const r of countries){
+                mapRows.set(r.code,r);
                 const shape=r.path?svg("path",{d:r.path,"fill-rule":"evenodd"}):svg("circle",{cx:r.point[0],cy:r.point[1],r:3});
                 shape.setAttribute("class","country-shape");shape.dataset.code=r.code;
-                // The select is the keyboard-accessible equivalent; map shapes are pointer targets.
-                shape.setAttribute("aria-label",r.label);const tip=svg("title",{});tip.textContent=r.label;shape.append(tip);
-                shape.addEventListener("click",()=>{$("vpn-country").value=r.code;markMap()});
-                root.append(shape);
-                const option=element("option","",r.label+" ("+r.code+")");option.value=r.code;$("vpn-country").append(option);
-            }worldLoaded=true;$("world-map").dataset.markerKey="";
-        }
-        renderVpn();
-    }catch(e){put("vpn-result",e.message)}
+                // All countries are also accessible with the native keyboard selector.
+                const tip=svg("title",{});tip.textContent=r.label+" ("+r.code+")";shape.append(tip);
+                shape.addEventListener("click",()=>{select.value=r.code;markMap()});
+                shapes.append(shape);
+                const option=element("option","",r.label+" ("+r.code+")");option.value=r.code;options.append(option);
+            }
+            root.replaceChildren(shapes);select.append(options);
+            worldLoaded=true;$("world-map").dataset.markerKey="";
+            show("map-wait",false);markMap();
+        }catch(e){put("map-wait","No se pudo cargar el mapa local.");throw e}
+        finally{worldLoading=null}
+    })();
+    return worldLoading;
+}
+async function loadVpn(){
+    // The offline atlas is usable even if Proton CLI is absent or its status fails.
+    try{await loadAtlas()}catch(e){put("vpn-result",e.message)}
+    try{
+        vpnData=await request("api/vpn");put("vpn-cli-status",vpnData.available?"CLI detectada":"CLI no instalada");
+        $("vpn-cli-status").classList.toggle("is-available",vpnData.available);
+    }catch(e){vpnData=null;put("vpn-cli-status","Estado no disponible");$("vpn-cli-status").classList.remove("is-available");put("vpn-result",e.message)}
+    renderVpn();markMap();
 }
 async function vpnConnect(mode){
     const country=$("vpn-country").value;
