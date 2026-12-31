@@ -194,22 +194,47 @@ let updateData=null,updateBusy=false;
 function renderUpdate(d){
     updateData=d;
     put("update-current",d.current);put("update-target",d.latest||d.available||"—");
-    put("update-channel",({idle:"Sin consultar",current:"Al día",available:"Disponible",staged:"Preparada",untrusted:"Sin confianza",unavailable:"No disponible",error:"Error de consulta",installer:"Instalador disponible"})[d.status]||"No disponible");
-    put("update-trust",(d.installer_mode||d.status==="installer")?"Instalador manual; comprueba SHA-256. No se ha verificado firma de código.":d.trusted_key?"Clave pública local disponible. La firma se verifica al descargar.":"Canal sin clave pública de confianza. Descarga bloqueada.");
-put("update-channel-description",d.installer_mode?"Canal estable · instalador manual":d.status==="installer"?"Canal estable · instalador manual alternativo":"Canal estable · aplicación completa");
-show("update-installer",d.status==="installer");if(d.status==="installer"){put("update-installer-url",d.download_url);put("update-checksum-url",d.checksum_url||"Consulta SHA256SUMS en la release.");}
-    put("update-result",d.message);$("update-stage").disabled=updateBusy||d.status!=="available";$("update-check").disabled=updateBusy;
+    put("update-channel",({idle:"Sin consultar",current:"Al día",available:"Cambios disponibles",full_available:"Paquete completo",staged:"Preparada",untrusted:"Sin confianza",unavailable:"No disponible",error:"Error de consulta",installer:"Instalador disponible"})[d.status]||"No disponible");
+    put("update-trust",(d.installer_mode||d.status==="installer")?"Instalador manual; comprueba SHA-256. No se ha verificado firma de código.":d.trusted_key?"Clave pública local disponible. Los datos descargados se verifican antes de preparar.":"Canal sin clave pública de confianza. Descarga bloqueada.");
+    put("update-channel-description",d.installer_mode?"Canal estable · instalador manual":d.status==="installer"?"Canal estable · instalador manual alternativo":d.appimage_mode?"Canal estable · AppImage por bloques":"Canal estable · archivos diferenciales");
+    show("update-installer",d.status==="installer");if(d.status==="installer"){put("update-installer-url",d.download_url);put("update-checksum-url",d.checksum_url||"Consulta SHA256SUMS en la release.");}
+    const canStage=["available","full_available"].includes(d.status);
+    const hasEstimate=canStage&&Number.isFinite(d.download_bytes)&&d.download_bytes>=0;
+    show("update-plan",hasEstimate);
+    if(hasEstimate){
+        let text="Descarga: "+bytes(d.download_bytes)+" · Reutilización: "+bytes(d.reuse_bytes||0);
+        if(d.changed_files?.length)text+=" · "+d.changed_files.length+" archivo(s) modificado(s)";
+        if(d.full_required)text+=" · Se requiere confirmación de descarga completa";
+        put("update-plan",text);
+    }
+    put("update-stage",d.full_required||d.status==="full_available"?"Descargar completo…":"Descargar cambios");
+    put("update-result",d.message);$("update-stage").disabled=updateBusy||!canStage;$("update-check").disabled=updateBusy;
     show("update-install",d.status==="staged");
-    if(d.status==="staged")put("update-command","systemctl --user stop wiregauge.service\nwiregauge update-apply "+d.available+" --confirm\nsystemctl --user start wiregauge.service");
+    if(d.status==="staged"){
+        if(d.appimage_mode){
+            put("update-install-guide","Cierra WireGauge y abre manualmente esta nueva AppImage desde tu gestor de archivos:");
+            put("update-command",d.stage+"\nSHA-256: "+d.sha256);
+        }else{
+            put("update-install-guide","Cierra la ventana y detén el servicio. Aplica desde tu terminal:");
+            put("update-command","systemctl --user stop wiregauge.service\nwiregauge update-apply "+d.available+" --confirm\nsystemctl --user start wiregauge.service");
+        }
+    }
 }
 async function updateStatus(){if(updateBusy)return;try{renderUpdate(await request("api/update"))}catch(e){put("update-result",e.message)}}
 async function updateAction(stage){
     if(updateBusy)return;
-    if(stage&&(updateData?.status!=="available"||!updateData.available||!window.confirm("¿Descargar y verificar WireGauge "+updateData.available+"? No se instalará todavía.")))return;
+    let full=false;
+    if(stage){
+        if(!["available","full_available"].includes(updateData?.status)||!updateData.available)return;
+        full=updateData.full_required===true||updateData.status==="full_available";
+        const estimate=Number.isFinite(updateData.download_bytes)?" ("+bytes(updateData.download_bytes)+")":"";
+        const prompt=full?"No hay suficiente reutilización diferencial. ¿Confirmas la descarga completa"+estimate+" de WireGauge "+updateData.available+"? No se instalará todavía.":"¿Descargar únicamente los cambios"+estimate+" de WireGauge "+updateData.available+"? No se instalará todavía.";
+        if(!window.confirm(prompt))return;
+    }
     updateBusy=true;$("update-stage").disabled=true;$("update-check").disabled=true;
-    put("update-result",stage?"Descargando y verificando firma y SHA-256…":"Consultando el canal estable…");
-    try{const d=await request(stage?"api/update/stage":"api/update/check",stage?{version:updateData.available,confirm:true}:{});updateBusy=false;renderUpdate(d)}
-    catch(e){updateBusy=false;put("update-result",e.message);$("update-check").disabled=false;$("update-stage").disabled=updateData?.status!=="available"}
+    put("update-result",stage?"Descargando y verificando firma y SHA-256…":"Consultando el canal estable y calculando los cambios…");
+    try{const d=await request(stage?"api/update/stage":"api/update/check",stage?{version:updateData.available,confirm:true,confirm_full:full}:{});updateBusy=false;renderUpdate(d)}
+    catch(e){updateBusy=false;put("update-result",e.message);$("update-check").disabled=false;$("update-stage").disabled=!["available","full_available"].includes(updateData?.status)}
 }
 $("copy-installer").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("update-installer-url").textContent);toast("Enlace copiado.")}catch{toast("Copia el enlace manualmente.")}});
 $("update-check").addEventListener("click",()=>updateAction(false));$("update-stage").addEventListener("click",()=>updateAction(true));

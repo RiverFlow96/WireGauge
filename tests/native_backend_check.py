@@ -205,8 +205,8 @@ def main():
                     delayed.wait_for_timeout(2100)
                     assert pending,"initial state request expected"
                     expect(delayed.locator("#startup-radar")).to_be_visible()
-                    delayed.unroute("**/api/state")
                     pending[0].continue_()
+                    delayed.unroute("**/api/state")
                     expect(delayed.locator("#startup-radar")).to_have_count(0,timeout=3000)
                     expect(delayed.locator("#active-iface")).not_to_have_text("—")
                     delayed.close()
