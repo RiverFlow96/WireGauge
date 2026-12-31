@@ -1,6 +1,6 @@
 //! In-process Rust state and accounting compatible with the legacy dashboard JSON.
 //! Access via a single caller-owned Mutex. This module never performs external requests.
-use crate::{NetworkInfo,Snapshot,counters,network_info};
+use crate::{Interface,NetworkInfo,Snapshot,counters,network_info,recommend};
 #[cfg(test)]use crate::Counts;
 use crate::store::{Store,Result,wall_time,application_label};
 use serde_json::{Value,json};
@@ -19,6 +19,7 @@ pub struct Monitor{
     previous:Snapshot,
     previous_time:Option<Instant>,
     last_info:Option<Instant>,
+    metadata_stale:bool,
     series:BTreeMap<String,VecDeque<Value>>,
     capture:BTreeMap<String,Capture>,
     last_prune:Option<f64>,
@@ -26,15 +27,15 @@ pub struct Monitor{
     pub last_sample:Option<f64>,
 }
 impl Monitor{
-    pub fn new(store:Store)->Self{Self{store,current:Snapshot::new(),net:NetworkInfo::default(),geo:json!({}),capture_control:json!({"available":false,"phase":"idle"}),error:None,previous:Snapshot::new(),previous_time:None,last_info:None,series:BTreeMap::new(),capture:BTreeMap::new(),last_prune:None,started:wall_time(),last_sample:None}}
+    pub fn new(store:Store)->Self{Self{store,current:Snapshot::new(),net:NetworkInfo::default(),geo:json!({}),capture_control:json!({"available":false,"phase":"idle"}),error:None,previous:Snapshot::new(),previous_time:None,last_info:None,metadata_stale:true,series:BTreeMap::new(),capture:BTreeMap::new(),last_prune:None,started:wall_time(),last_sample:None}}
     pub fn sample(&mut self)->Result<()>{
         let now=Instant::now();let wall=wall_time();
         let sample=(||{
             let snapshot=counters().map_err(|_|"No se pudieron leer los contadores de red.".to_string())?;
             let refresh=self.last_info.is_none_or(|last|now.saturating_duration_since(last)>Duration::from_secs(10))||
                 snapshot.keys().ne(self.current.keys());
-            let info=if refresh{Some(network_info(snapshot.clone()).map_err(|_|"No se pudieron leer los detalles de red.".to_string())?)}else{None};
-            self.sample_with(snapshot,info,wall,now)
+            let info=if refresh{Some(network_info(snapshot.clone()).map_err(|_|()))}else{None};
+            self.sample_with_metadata(snapshot,info,wall,now)
         })();
         if let Err(e)=&sample{self.error=Some(e.chars().take(300).collect())}
         sample
@@ -42,8 +43,15 @@ impl Monitor{
     /// Explicit fixture entry point. Rates are computed from two real or test snapshots,
     /// never inferred from packets, UI activity or accumulated totals.
     pub fn sample_with(&mut self,current:Snapshot,info:Option<NetworkInfo>,wall:f64,now:Instant)->Result<()>{
+        self.sample_with_metadata(current,info.map(Ok),wall,now)
+    }
+    fn sample_with_metadata(&mut self,current:Snapshot,info:Option<std::result::Result<NetworkInfo,()>>,wall:f64,now:Instant)->Result<()>{
         if !wall.is_finite(){return Err("Fecha inválida".into())}
-        let elapsed=self.previous_time.and_then(|old|now.checked_duration_since(old)).map(|d|d.as_secs_f64()).filter(|n|*n>0.0);
+        if current.is_empty(){return Err("No hay contadores de red disponibles.".into())}
+        // A rejected instant must not replace the previous baseline: doing so
+        // silently loses bytes on the next valid sample.
+        if self.previous_time.is_some_and(|old|now<=old){return Err("Instante de medición no válido.".into())}
+        let elapsed=self.previous_time.map(|old|now.duration_since(old).as_secs_f64());
         let mut records=Vec::new();
         if elapsed.is_some(){
             for (name,count) in &current{
@@ -64,10 +72,21 @@ impl Monitor{
         self.series.retain(|name,_|current.contains_key(name));
         self.capture.retain(|name,_|current.contains_key(name));
         self.previous=current.clone();self.previous_time=Some(now);self.current=current;
-        if let Some(info)=info{self.net=info;self.last_info=Some(now);}
+        match info{
+            Some(Ok(info))=>{self.net=info;self.last_info=Some(now);self.metadata_stale=false;}
+            Some(Err(()))=>{
+                // Counter collection and metadata collection are separate OS
+                // operations. Keep real byte history even if the latter fails,
+                // but do not present stale routes, addresses or tunnel status.
+                self.net=counter_only_info(&self.net,&self.current);
+                self.last_info=None; // retry on the next tick
+                self.metadata_stale=true;
+            }
+            None=>{}
+        }
         self.net.interfaces.retain(|r|self.current.contains_key(&r.name));
         self.net.tunnels.retain(|n|self.current.contains_key(n));
-        if self.net.recommended.as_ref().is_some_and(|n|!self.current.contains_key(n)){self.net.recommended=None;}
+        if self.net.recommended.as_ref().is_some_and(|n|!self.current.contains_key(n)){self.net.recommended=if self.metadata_stale{None}else{recommend(&self.net.interfaces,self.net.route_device.as_deref())};}
         if self.net.route_device.as_ref().is_some_and(|n|!self.current.contains_key(n)){self.net.route_device=None;}
         for row in &mut self.net.interfaces{if let Some(count)=self.current.get(&row.name){row.counts=*count}}
         self.last_sample=Some(wall);self.error=None;
@@ -79,7 +98,7 @@ impl Monitor{
         Ok(match cfg["interface"].as_str(){Some("auto")|None=>self.net.recommended.clone(),Some(n)=>Some(n.to_string())})
     }
     pub fn app_interface(&self)->Result<Option<String>>{
-        if cfg!(target_os="windows"){return Ok(None)}
+        if cfg!(target_os="windows")||self.metadata_stale||self.error.is_some(){return Ok(None)}
         let selected=self.selected()?;
         let active=self.net.tunnels.iter().filter(|x|{let n=x.to_lowercase();!["killintrf","leakintrf","killswitch"].iter().any(|p|n.contains(p))}).collect::<Vec<_>>();
         if selected.as_ref().is_some_and(|s|active.contains(&s)){return Ok(selected)}
@@ -135,12 +154,34 @@ impl Monitor{
         let obj=out.as_object_mut().ok_or("Estado de red inválido")?;
         let dynamic=json!({"version":env!("CARGO_PKG_VERSION"),"collector":"rust","started":self.started,"now":wall,"error":error,
             "config":cfg,"selected":selected,"live":live,"series":rates,"totals":totals,"capabilities":crate::capabilities(),
+            "metadata_stale":self.metadata_stale,
             "history":self.store.history(iface,30,wall)?,"minutes":self.store.minutes(iface,1,wall)?,
             "apps":apps,"app_interface":app_iface,"capture_control":self.capture_control,
             "capture":{"active":active,"interface":app_iface,"last":capture.map(|c|c.wall),"live":if active{capture.map(|c|c.rows.clone()).unwrap_or_default()}else{vec![]}},
             "geo":self.geo,"budget_percent":budget_percent});
         obj.extend(dynamic.as_object().cloned().ok_or("Estado inválido")?);
         Ok(out)
+    }
+}
+
+// Preserve a previously observed adapter label and the known physical selection
+// only while its key still exists. Never assume a new unknown adapter is a
+// physical uplink or VPN. An explicit selection remains available for counters.
+fn counter_only_info(previous:&NetworkInfo,current:&Snapshot)->NetworkInfo{
+    let interfaces=current.iter().map(|(name,counts)|{
+        let old=previous.interfaces.iter().find(|row|row.name==*name);
+        Interface{
+            name:name.clone(),
+            display_name:old.map(|row|row.display_name.clone()).unwrap_or_else(||name.clone()),
+            kind:old.filter(|row|row.kind=="loopback").map(|_|"loopback").unwrap_or("unknown").into(),
+            state:"unknown".into(),mac:String::new(),mtu:None,link_mbps:None,
+            addresses:vec![],gateway:None,default:false,counts:*counts,
+        }
+    }).collect();
+    NetworkInfo{
+        interfaces,recommended:previous.recommended.as_ref().filter(|n|current.contains_key(*n)).cloned(),
+        warnings:vec!["Metadatos de red no disponibles; los contadores siguen registrándose.".into()],
+        ..Default::default()
     }
 }
 
@@ -161,6 +202,45 @@ mod tests{
         assert!(m.configure(&json!({"warning":true})).is_err());assert!(m.configure(&json!({"interface":"missing"})).is_err());
         m.sample_with(sample(1,250),None,w+3.0,t+Duration::from_secs(3)).unwrap();
         assert_eq!(m.state_with(w+3.0,t+Duration::from_secs(3)).unwrap()["live"]["rx"],0.0);
+    }
+
+    #[test]fn failed_metadata_keeps_real_counters_and_invalidates_route(){
+        let mut m=monitor();let t=Instant::now();let w=wall_time();
+        let mut net=counter_only_info(&NetworkInfo::default(),&sample(100,200));
+        net.recommended=Some("eth0".into());net.route_device=Some("eth0".into());
+        net.tunnels=vec!["eth0".into()];net.dns=vec!["192.0.2.1".into()];
+        net.interfaces[0].gateway=Some("192.0.2.1".into());
+        m.sample_with(sample(100,200),Some(net.clone()),w,t).unwrap();
+        m.sample_with_metadata(sample(150,220),Some(Err(())),w+1.0,t+Duration::from_secs(1)).unwrap();
+        let s=m.state_with(w+1.0,t+Duration::from_secs(1)).unwrap();
+        assert_eq!(s["metadata_stale"],true);
+        assert_eq!(s["live"]["rx"],50.0);assert_eq!(s["totals"]["today"]["tx"],20);
+        assert!(s["error"].is_null());assert!(s["route_device"].is_null());
+        assert_eq!(s["tunnels"],json!([]));assert_eq!(s["dns"],json!([]));
+        assert!(s["interfaces"][0]["gateway"].is_null());
+        assert!(m.app_interface().unwrap().is_none());assert!(m.last_info.is_none());
+        m.sample_with(sample(180,250),Some(net),w+2.0,t+Duration::from_secs(2)).unwrap();
+        let recovered=m.state_with(w+2.0,t+Duration::from_secs(2)).unwrap();
+        assert_eq!(recovered["metadata_stale"],false);assert_eq!(recovered["totals"]["today"]["rx"],80);
+    }
+    #[test]fn metadata_failure_on_first_sample_preserves_selectable_adapters(){
+        let mut m=monitor();let t=Instant::now();let w=wall_time();
+        m.sample_with_metadata(sample(100,200),Some(Err(())),w,t).unwrap();
+        let s=m.state_with(w,t).unwrap();
+        assert!(s["selected"].is_null());assert_eq!(s["interfaces"][0]["name"],"eth0");
+        m.configure(&json!({"interface":"eth0"})).unwrap();
+        m.sample_with_metadata(sample(120,240),Some(Err(())),w+1.0,t+Duration::from_secs(1)).unwrap();
+        assert_eq!(m.state_with(w+1.0,t+Duration::from_secs(1)).unwrap()["live"]["rx"],20.0);
+    }
+    #[test]fn rejected_instant_and_empty_snapshot_do_not_lose_bytes(){
+        let mut m=monitor();let t=Instant::now();let w=wall_time();
+        let net=NetworkInfo{recommended:Some("eth0".into()),..Default::default()};
+        m.sample_with(sample(100,200),Some(net),w,t).unwrap();
+        assert!(m.sample_with(sample(109,210),None,w,t).is_err());
+        assert!(m.sample_with(Snapshot::new(),None,w+1.0,t+Duration::from_secs(1)).is_err());
+        m.sample_with(sample(120,240),None,w+2.0,t+Duration::from_secs(2)).unwrap();
+        let s=m.state_with(w+2.0,t+Duration::from_secs(2)).unwrap();
+        assert_eq!(s["live"]["rx"],10.0);assert_eq!(s["totals"]["today"]["rx"],20);
     }
     #[cfg(target_os="windows")] #[test] fn windows_capture_is_explicitly_unavailable(){
         let mut m=monitor();let t=Instant::now();let w=wall_time();

@@ -48,10 +48,11 @@ pub struct Sampler {prev:Snapshot,last:Option<Instant>}
 impl Sampler{
     pub fn render(&mut self,current:Snapshot,now:Instant,out:&mut impl io::Write)->io::Result<()>{
         if current.is_empty(){return Err(io::Error::new(io::ErrorKind::InvalidData,"no valid counters"))}
-        let elapsed=self.last.map(|t|now.saturating_duration_since(t).as_nanos()).unwrap_or(0);
+        if self.last.is_some_and(|old|now<=old){return Err(io::Error::new(io::ErrorKind::InvalidInput,"non-increasing sample time"))}
+        if current.keys().any(|name|name.is_empty()||name.len()>64||name.contains('/')){return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid adapter key"))}
+        let elapsed=self.last.map(|t|now.duration_since(t).as_nanos()).unwrap_or(0);
         writeln!(out,"WG1\t{elapsed}")?;
         for(name,c)in &current{
-            if name.is_empty()||name.len()>64||name.contains('/') {return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid adapter key"))}
             let d=self.prev.get(name).map(|old|(c.rx.saturating_sub(old.rx),c.tx.saturating_sub(old.tx)));
             let name=name.as_bytes().iter().map(|b|format!("{b:02x}")).collect::<String>();
             let(rx,tx)=match d{Some((rx,tx))if elapsed>0=>(rx.to_string(),tx.to_string()),_=>("-".into(),"-".into())};
@@ -75,6 +76,15 @@ pub use implementation::{counters,network_info};
         out.clear();s.render(fixture(1,260),t+Duration::from_secs(2),&mut out).unwrap();assert!(String::from_utf8_lossy(&out).contains("\t0\t15\nEND"));
         out.clear();s.render(BTreeMap::from([("eth1".into(),Counts::default())]),t+Duration::from_secs(3),&mut out).unwrap();
         out.clear();s.render(fixture(130,270),t+Duration::from_secs(4),&mut out).unwrap();assert!(String::from_utf8_lossy(&out).contains("\t-\t-\nEND"));
+    }
+    #[test]fn invalid_frame_leaves_baseline_and_output_untouched(){
+        let t=Instant::now();let mut s=Sampler::default();let mut output=vec![];
+        s.render(fixture(100,200),t,&mut output).unwrap();output.clear();
+        assert!(s.render(fixture(109,210),t,&mut output).is_err());assert!(output.is_empty());
+        let mut invalid=fixture(110,220);invalid.insert("z/bad".into(),Counts::default());
+        assert!(s.render(invalid,t+Duration::from_secs(1),&mut output).is_err());assert!(output.is_empty());
+        s.render(fixture(120,240),t+Duration::from_secs(2),&mut output).unwrap();
+        assert!(String::from_utf8_lossy(&output).contains("\t20\t40\nEND"));
     }
     #[test]fn empty_sample_is_error(){assert!(Sampler::default().render(Snapshot::new(),Instant::now(),&mut vec![]).is_err())}
     fn row(name:&str,kind:&str,state:&str,default:bool)->Interface{Interface{name:name.into(),display_name:name.into(),kind:kind.into(),state:state.into(),mac:String::new(),mtu:None,link_mbps:None,addresses:vec![],gateway:None,default,counts:Counts::default()}}
