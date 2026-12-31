@@ -15,7 +15,7 @@ MAX_BODY=1_048_576
 def handler_for(monitor,token):
     base="/"+token+"/"
     class Handler(BaseHTTPRequestHandler):
-        server_version="FlowNet/0.1"
+        server_version="Vigia/0.2"
         def log_message(self,*args): pass
 
         def allowed(self,post=False):
@@ -52,7 +52,7 @@ def handler_for(monitor,token):
             parts=urlsplit(self.path); route=parts.path[len(base):]; q=parse_qs(parts.query)
             try:
                 if route=="api/state": self.send(monitor.state())
-                elif route=="api/health": self.send({"ok":True})
+                elif route=="api/health": self.send({"ok":True,"version":"0.2.0"})
                 elif route=="api/connections":
                     rows,error=local_connections(); self.send({"rows":rows,"error":error})
                 elif route=="api/apps":
@@ -65,9 +65,9 @@ def handler_for(monitor,token):
                 elif route=="api/export-apps":
                     period=q.get("period",["today"])[0]
                     if period not in ("today","month","all"): raise ValueError("Periodo inválido")
-                    self.send(monitor.store.apps_csv(monitor.selected() or "",period),"text/csv; charset=utf-8",filename="flownet-aplicaciones.csv")
+                    self.send(monitor.store.apps_csv(monitor.selected() or "",period),"text/csv; charset=utf-8",filename="vigia-aplicaciones.csv")
                 elif route=="api/export":
-                    self.send(monitor.store.csv(monitor.selected() or "",366),"text/csv; charset=utf-8",filename="flownet-historial.csv")
+                    self.send(monitor.store.csv(monitor.selected() or "",366),"text/csv; charset=utf-8",filename="vigia-historial.csv")
                 elif route in ("","index.html","app.js","style.css","icon.svg"):
                     name=route or "index.html"
                     kind={"index.html":"text/html; charset=utf-8","app.js":"text/javascript; charset=utf-8","style.css":"text/css; charset=utf-8","icon.svg":"image/svg+xml"}[name]
@@ -89,7 +89,7 @@ def handler_for(monitor,token):
                 elif route=="api/diagnostics":self.send(monitor.diagnostics())
                 elif route=="api/ingest":
                     # Ingest is CLI-only; a distinct secret is never exposed to the UI.
-                    if self.headers.get("X-FlowNet-Capture")!=self.server.capture_token:
+                    if self.headers.get("X-Vigia-Capture")!=self.server.capture_token:
                         self.send_error(403);return
                     monitor.ingest(data);self.send({"ok":True})
                 else:self.send_error(404)

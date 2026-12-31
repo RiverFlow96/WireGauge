@@ -1,9 +1,9 @@
 import json,tempfile,threading,unittest
 from pathlib import Path
 from urllib import request,error
-from flownet.monitor import Monitor
-from flownet.server import make_server
-from flownet.store import Store
+from vigia.monitor import Monitor
+from vigia.server import make_server
+from vigia.store import Store
 
 def raw(rx,tx):
     return dict(rx=rx,tx=tx,rx_packets=1,tx_packets=1,errors=0,dropped=0)
@@ -30,7 +30,7 @@ class ServerTests(unittest.TestCase):
     def assert_http(self,code,func):
         with self.assertRaises(error.HTTPError) as context:func()
         self.assertEqual(context.exception.code,code)
-    def test_health(self):self.assertEqual(json.loads(self.get("api/health")[0]),{"ok":True})
+    def test_health(self):self.assertEqual(json.loads(self.get("api/health")[0]),{"ok":True,"version":"0.2.0"})
     def test_state_real_delta(self):
         self.raw={"eth0":raw(120,240),"tun0":raw(600,800)};self.monitor.sample(now=102)
         data=json.loads(self.get("api/state")[0])
@@ -59,22 +59,22 @@ class ServerTests(unittest.TestCase):
     def test_ingest_token(self):
         data={"interface":"eth0","rows":[{"app":"firefox","rx":50,"tx":20,"rx_rate":25.0,"tx_rate":10.0,"pids":[12]}]}
         self.assert_http(403,lambda:self.post("api/ingest",data))
-        self.assertEqual(self.post("api/ingest",data,{"X-FlowNet-Capture":self.server.capture_token}),{"ok":True})
+        self.assertEqual(self.post("api/ingest",data,{"X-Vigia-Capture":self.server.capture_token}),{"ok":True})
         self.assertEqual(json.loads(self.get("api/apps?period=today")[0])[0]["rx"],50)
         self.assertTrue(json.loads(self.get("api/state")[0])["capture"]["active"])
     def test_ingest_validation(self):
-        self.assert_http(400,lambda:self.post("api/ingest",{"interface":"eth0","rows":[{"app":"a","rx":-1,"tx":0,"rx_rate":0,"tx_rate":0}]},{"X-FlowNet-Capture":self.server.capture_token}))
+        self.assert_http(400,lambda:self.post("api/ingest",{"interface":"eth0","rows":[{"app":"a","rx":-1,"tx":0,"rx_rate":0,"tx_rate":0}]},{"X-Vigia-Capture":self.server.capture_token}))
     def test_static_and_csp(self):
         html,h=self.get("")
-        self.assertIn(b"FlowNet",html);self.assertIn("frame-ancestors 'none'",h["Content-Security-Policy"])
+        self.assertIn("Vigía".encode(),html);self.assertIn("frame-ancestors 'none'",h["Content-Security-Policy"])
         self.get("app.js");self.get("style.css")
     def test_csv(self):
-        content,h=self.get("api/export");self.assertIn(b"rx_bytes",content);self.assertIn("flownet-historial.csv",h["Content-Disposition"])
+        content,h=self.get("api/export");self.assertIn(b"rx_bytes",content);self.assertIn("vigia-historial.csv",h["Content-Disposition"])
     def test_app_csv_formula_escape(self):
         self.store.add_apps("eth0",[{"app":"=1+1","rx":120,"tx":20}])
         body,h=self.get("api/export-apps?period=today")
         self.assertIn(b"'=1+1",body)
-        self.assertIn("flownet-aplicaciones.csv",h["Content-Disposition"])
+        self.assertIn("vigia-aplicaciones.csv",h["Content-Disposition"])
     def test_gateway_not_detected(self):
         self.assertIn("error",self.post("api/diagnostics",{}))
     def test_ip_not_looked_up_on_poll(self):

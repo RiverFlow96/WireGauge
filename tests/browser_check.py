@@ -2,9 +2,9 @@
 import os,tempfile,threading,time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from flownet.store import Store
-from flownet.monitor import Monitor
-from flownet.server import make_server
+from vigia.store import Store
+from vigia.monitor import Monitor
+from vigia.server import make_server
 from collections import deque
 
 def main():

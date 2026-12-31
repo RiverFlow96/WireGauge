@@ -1,7 +1,7 @@
 import datetime as dt
 import tempfile, unittest
 from pathlib import Path
-from flownet.store import Store
+from vigia.store import Store
 
 class StoreTests(unittest.TestCase):
     def setUp(self):

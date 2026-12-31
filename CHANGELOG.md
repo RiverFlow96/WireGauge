@@ -1,5 +1,10 @@
 # Changelog
+## 0.2.0 — 2026-12-31
+- Nueva identidad **Vigía**, icono radar y rediseño de consola de instrumentación.
+- Ventana Tauri 2 con launcher y sin fallback de navegador; WebKitGTK 4.1.
+- Gráfica con intervalos 30/60/120 s y pausa visual, lectura destacada de pico y consumo total.
+- Exportación CSV restringida a rutas locales y descarga a carpeta Descargas con nombre único.
+- Migración conservadora de launcher/daemon anterior e historial reutilizado.
+- Ajustes de contraste, foco, semántica, estados vacíos, densidad y navegación responsiva.
 ## 0.1.0 — 2026-12-31
-- Monitor Linux, historial local, vistas de conexiones/adaptadores y captura NetHogs.
-- Dashboard responsivo, temas, presupuesto y exportación CSV.
-- Integración opcional GTK4/WebKitGTK, launcher y servicio systemd de usuario.
+- Monitor de red Linux, historial SQLite, interfaces, conexiones, captura NetHogs, IP y presupuesto.

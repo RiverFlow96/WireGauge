@@ -1,4 +1,4 @@
-"""FlowNet CLI and optional native GTK/Wayland shell."""
+"""Vigía CLI, Tauri native launcher and optional GTK-native window."""
 from __future__ import annotations
 import argparse
 import fcntl
@@ -10,37 +10,43 @@ import sys
 import threading
 import time
 import urllib.request
-import webbrowser
 from pathlib import Path
+from urllib.parse import urlsplit
 from . import __version__
 from .core import parse_trace,TraceAccounting,nethogs_command,read_counters
 from .store import Store
 from .server import make_server
 
 def directory():
-    p=Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local/share"))/"flownet"
+    base=Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local/share"))
+    # Reuse the previous data directory to preserve existing recordings.
+    legacy=base/"flownet"
+    p=base/"vigia" if (base/"vigia").exists() or not legacy.exists() else legacy
     p.mkdir(mode=0o700,parents=True,exist_ok=True);p.chmod(0o700)
     return p
 
 def session():
     try:
         data=json.loads((directory()/"session.json").read_text())
+        parsed=urlsplit(data["url"])
+        if parsed.scheme!="http" or parsed.hostname!="127.0.0.1" or not parsed.port or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            return None
         with urllib.request.urlopen(data["url"]+"api/health",timeout=.7) as r:
-            if json.load(r)["ok"]:return data
-    except (OSError,ValueError,KeyError):pass
+            if (health:=json.load(r)).get("ok") and health.get("version")==__version__:return data
+    except (OSError,ValueError,KeyError,TypeError,AttributeError):pass
     return None
 
 def serve(args):
     root=directory()
     lock=open(root/"service.lock","a")
     try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    except BlockingIOError:raise SystemExit("FlowNet ya está ejecutándose.")
+    except BlockingIOError:raise SystemExit("Vigía ya está ejecutándose.")
     store=Store(root/"traffic.sqlite3")
     server,monitor,token=make_server(store,args.port)
     url=f"http://127.0.0.1:{server.server_address[1]}/{token}/"
     metadata={"url":url,"pid":os.getpid(),"capture_token":server.capture_token}
     tmp=root/"session.tmp";tmp.write_text(json.dumps(metadata));tmp.chmod(0o600);tmp.replace(root/"session.json")
-    print("FlowNet servicio listo: "+url,flush=True)
+    print("Vigía servicio listo en loopback",flush=True)
     collector=threading.Thread(target=monitor.loop,daemon=True);collector.start()
     def stop(*_):
         monitor.stop.set()
@@ -57,24 +63,24 @@ def ensure_service():
     if data:return data
     root=directory()
     log=open(root/"service.log","ab")
-    subprocess.Popen([sys.executable,"-m","flownet","serve"],stdout=log,stderr=log,start_new_session=True)
+    subprocess.Popen([sys.executable,"-m","vigia","serve"],stdout=log,stderr=log,start_new_session=True)
     log.close()
     for _ in range(50):
         time.sleep(.1)
         data=session()
         if data:return data
-    raise SystemExit("No se pudo iniciar FlowNet; consulta "+str(root/"service.log"))
+    raise SystemExit("No se pudo iniciar Vigía; consulta "+str(root/"service.log"))
 
-def native(url):
+def gtk_native(url):
     try:
         import gi
         gi.require_version("Gtk","4.0");gi.require_version("WebKit","6.0")
         from gi.repository import Gtk,WebKit
     except (ImportError,ValueError):
         return False
-    app=Gtk.Application(application_id="org.flowtech.FlowNet")
+    app=Gtk.Application(application_id="org.flowtech.vigia")
     def activate(application):
-        window=Gtk.ApplicationWindow(application=application,title="FlowNet")
+        window=Gtk.ApplicationWindow(application=application,title="Vigía")
         window.set_default_size(1280,820)
         view=WebKit.WebView()
         view.load_uri(url)
@@ -83,19 +89,33 @@ def native(url):
     app.run([])
     return True
 
+def desktop_binary():
+    # The installer places the compiled binary next to the Python package.
+    base=Path(__file__).resolve().parent.parent
+    paths=[base/"vigia-desktop",base/"desktop/target/release/vigia-desktop",
+           base/"desktop/target/debug/vigia-desktop"]
+    return next((p for p in paths if p.is_file() and os.access(p,os.X_OK)),None)
+
 def open_app(args):
+    if args.gtk:
+        data=ensure_service()
+        if gtk_native(data["url"]): return
+        raise SystemExit("GTK/WebKit nativo no disponible. Instala Vigía con Tauri.")
+    binary=desktop_binary()
+    if binary is None:
+        raise SystemExit("No se encontró la aplicación Tauri. Ejecuta ./install.sh para compilarla. No se abrirá ningún navegador.")
     data=ensure_service()
-    if not args.browser and native(data["url"]):return
-    print("Panel local: "+data["url"])
-    if not webbrowser.open(data["url"]):print("Abre esta URL en tu navegador.")
+    env=os.environ|{"VIGIA_DASHBOARD_URL":data["url"]}
+    os.execve(binary,[str(binary)],env)
+
 
 def post(data,route,payload):
-    req=urllib.request.Request(data["url"]+route,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json","X-FlowNet-Capture":data["capture_token"]})
+    req=urllib.request.Request(data["url"]+route,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json","X-Vigia-Capture":data["capture_token"]})
     with urllib.request.urlopen(req,timeout=5) as r:return json.load(r)
 
 def capture(args):
     # The app and database stay unprivileged. Elevate only the standard capture tool.
-    if os.geteuid()==0: raise SystemExit("No ejecutes FlowNet con sudo; el programa solicita sudo únicamente para NetHogs.")
+    if os.geteuid()==0: raise SystemExit("No ejecutes Vigía con sudo; el programa solicita sudo únicamente para NetHogs.")
     data=ensure_service()
     with urllib.request.urlopen(data["url"]+"api/state",timeout=5) as r: current=json.load(r)
     interface=args.interface or current["selected"]
@@ -129,23 +149,23 @@ def capture(args):
         lock.close()
 
 def main():
-    p=argparse.ArgumentParser(prog="flownet",description="Monitor local de red para Linux")
+    p=argparse.ArgumentParser(prog="vigia",description="Monitor local de red para Linux")
     p.add_argument("--version",action="version",version=__version__)
     sub=p.add_subparsers(dest="action")
     s=sub.add_parser("serve",help="Colector local persistente");s.add_argument("--port",type=int,default=0)
-    o=sub.add_parser("open",help="Abrir el panel");o.add_argument("--browser",action="store_true")
+    o=sub.add_parser("open",help="Abrir el panel");o.add_argument("--gtk",action="store_true",help="Ventana alternativa GTK4 (explícita, sin navegador)")
     c=sub.add_parser("capture",help="Activar captura por proceso");c.add_argument("--interface")
     sub.add_parser("status",help="Ver estado del servicio")
     args=p.parse_args()
-    if os.geteuid()==0:p.error("Ejecuta FlowNet como usuario normal, no root.")
+    if os.geteuid()==0:p.error("Ejecuta Vigía como usuario normal, no root.")
     if args.action=="serve":serve(args)
     elif args.action=="capture":capture(args)
     elif args.action=="status":
         d=session()
-        if d:print("FlowNet activo. "+d["url"])
-        else:print("FlowNet detenido.");return 1
+        if d:print("Vigía activo. Servicio local listo.")
+        else:print("Vigía detenido.");return 1
     else:
-        if not hasattr(args,"browser"):args.browser=False
+        if not hasattr(args,"gtk"):args.gtk=False
         open_app(args)
     return 0
 

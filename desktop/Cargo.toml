@@ -1,0 +1,15 @@
+[package]
+name = "vigia-desktop"
+version = "0.2.0"
+edition = "2021"
+description = "Vigía network monitor native Linux desktop shell"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+lto = "thin"
+strip = true

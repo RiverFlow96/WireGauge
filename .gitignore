@@ -8,3 +8,5 @@ build/
 *.sqlite*
 session.json
 test-artifacts/
+desktop/target/
+desktop/gen/

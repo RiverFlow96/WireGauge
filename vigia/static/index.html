@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vigía · Monitor de red</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
+<body><a class="skip-link" href="#main-content">Saltar al contenido</a>
+<div class="shell">
+<aside class="sidebar">
+  <div class="brand"><img src="icon.svg" alt=""><div><strong>Vigía</strong><small>MONITOR DE RED</small></div></div>
+  <div class="section-label">MONITORIZACIÓN</div>
+  <nav aria-label="Navegación principal">
+    <button class="nav active" data-view="dashboard"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Vista general</button>
+    <button class="nav" data-view="applications"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h8M8 16h5"/></svg>Aplicaciones</button>
+    <button class="nav" data-view="interfaces"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0M9 17a4 4 0 0 1 6 0"/><circle cx="12" cy="20" r="1"/></svg>Interfaces</button>
+    <button class="nav" data-view="connections"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg>Conexiones</button>
+    <button class="nav" data-view="history"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V4m0 16h16M8 15v-4m4 4V7m4 8v-9m4 9v-6"/></svg>Historial</button>
+  </nav>
+  <div class="section-label secondary">SISTEMA</div>
+  <nav><button class="nav" data-view="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m10 3 4 0 1 3 3 1 3 3-2 2 2 2-3 3-3 1-1 3h-4l-1-3-3-1-3-3 2-2-2-2 3-3 3-1z"/></svg>Ajustes</button></nav>
+  <div class="sidebar-bottom"><div class="privacy"><span class="dot"></span><div><b>Modo local</b><small>Sin telemetría ni IA</small></div></div><div class="version">VERSIÓN 0.2.0</div></div>
+</aside>
+<main id="main-content">
+<header class="topbar"><div class="breadcrumb">Monitor de red <span> / </span><b id="crumb">Vista general</b></div><div class="top-actions"><span id="health" class="pill" role="status" aria-live="polite"><span class="dot"></span>Conectando</span><label class="select-wrap"><span class="sr-only">Interfaz de medición</span><select id="iface"><option value="auto">Automática</option></select></label></div></header>
+<section id="dashboard" class="view selected">
+<div class="page-heading live-heading"><div><h1>Vista general</h1><p>Observación del tráfico local y estado de la conexión.</p></div><div class="action-group"><button type="button" class="button secondary-btn" id="pause" aria-pressed="false">Pausar gráfica</button><button type="button" class="button secondary-btn" id="refresh">Actualizar</button></div></div>
+<div id="banner" class="notice hidden" role="status"></div>
+<div class="primary-grid">
+  <article class="card chart-card">
+    <div class="card-head"><div><h2>Tráfico en directo</h2><p id="live-description">Últimos 120 segundos</p></div><div class="range-switch" aria-label="Intervalo de gráfica"><button type="button" data-range="30" aria-pressed="false">30 s</button><button type="button" data-range="60" aria-pressed="false">1 min</button><button type="button" class="active" data-range="120" aria-pressed="true">2 min</button></div></div>
+    <div class="telemetry-readouts"><div class="readout"><div class="metric-label"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></svg> Descarga</div><div id="dl" class="value">Sin datos</div><div class="metric-foot" id="dl-meta">Esperando muestras</div></div><div class="readout upload"><div class="metric-label"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V4m-6 6 6-6 6 6"/></svg> Subida</div><div id="ul" class="value">Sin datos</div><div class="metric-foot" id="ul-meta">Esperando muestras</div></div><div class="readout peak"><div class="metric-label">Pico observado</div><div class="value" id="peak-value">Sin datos</div><div class="metric-foot">En el intervalo elegido</div></div></div>
+    <div class="chart-wrapper"><svg id="live-chart" viewBox="0 0 640 240" preserveAspectRatio="none" role="img" aria-label="Gráfica de velocidad de descarga y subida"></svg><div class="chart-labels"><span id="live-start">hace 120 s</span><span id="live-mid">hace 60 s</span><span>ahora</span></div></div>
+    <div class="chart-footer"><span><i class="legend rx"></i> Descarga</span><span><i class="legend tx"></i> Subida</span><span id="peak" class="push">Pico: sin datos</span></div>
+  </article>
+  <article class="card connection-card"><div class="card-head"><div><h2>Estado de conexión</h2><p>Identidad y ruta de salida</p></div><svg class="globe" aria-hidden="true" viewBox="0 0 36 36"><circle cx="18" cy="18" r="12"/><ellipse cx="18" cy="18" rx="5" ry="12"/><path d="M6 18h24M8.5 12h19M8.5 24h19"/></svg></div>
+    <div class="connection-main"><div class="ip-label">IP PÚBLICA</div><div id="public-ip" class="ip">Sin consultar</div><div id="country" class="country">País no identificado</div></div>
+    <button class="button primary full" id="geo">Consultar IP y país</button><p class="micro">Consulta opcional a ipwho.is. Tu IP se comparte con ese proveedor.</p>
+    <dl class="details"><div><dt>Interfaz</dt><dd id="active-iface">Sin datos</dd></div><div><dt>IP local</dt><dd id="local-ip">Sin datos</dd></div><div><dt>VPN / túneles</dt><dd id="vpn">Sin datos</dd></div><div><dt>Proveedor</dt><dd id="isp">Sin datos</dd></div></dl>
+  </article>
+</div>
+<div class="usage-strip">
+<article class="card usage"><div class="usage-label">Consumo de hoy</div><div id="today" class="value">Sin datos</div><div class="metric-foot" id="today-meta">Descarga + subida</div></article>
+<article class="card usage"><div class="usage-label">Consumo del mes</div><div id="month" class="value">Sin datos</div><div class="metric-foot" id="month-meta">Registro acumulado</div></article>
+<article class="card usage usage-total"><div class="usage-label">Desde la instalación</div><div id="total-recorded" class="value">Sin datos</div><div class="metric-foot">Interfaz seleccionada</div></article>
+</div>
+<div class="bottom-grid">
+  <article class="card"><div class="card-head"><div><h2>Aplicaciones que más consumen</h2><p>Consumo atribuido durante el día</p></div><button class="text-btn" data-jump="applications">Ver todo →</button></div><div id="top-apps" class="apps-list"></div><p class="micro" id="app-status">La atribución por proceso requiere NetHogs.</p></article>
+  <article class="card"><div class="card-head"><div><h2>Presupuesto de datos</h2><p>Control del consumo mensual</p></div><button class="text-btn" data-jump="settings">Configurar →</button></div><div id="budget-badge" class="budget-value">Sin límite</div><div class="progress"><progress id="budget-bar" value="0" max="100"></progress></div><div class="split"><span id="budget-used">Sin datos</span><span id="budget-total">Sin datos</span></div><p class="micro">El presupuesto genera avisos visuales, no desconecta tu red automáticamente.</p></article>
+</div>
+</section>
+<section id="applications" class="view">
+<div class="page-heading"><div><h1>Aplicaciones</h1><p>Identifica qué programas usan tu conexión y revisa su tráfico acumulado.</p></div><a class="button secondary-btn" id="export-apps" href="api/export-apps?period=today" download>Exportar CSV</a></div>
+<div class="card capture-card"><div><h2 id="capture-title">Captura por aplicación</h2><p id="capture-description">La medición por proceso requiere permisos de captura. Ejecuta este comando en tu terminal.</p><code id="capture-command">vigia capture</code><small>El programa solo eleva NetHogs con sudo. Ctrl+C detiene la captura.</small></div><button class="button secondary-btn" id="copy-capture">Copiar comando</button></div>
+<article class="card"><div class="card-head"><div><h2>Tráfico por aplicación</h2><p id="app-period-info">Tráfico atribuido; no equivale necesariamente al contador de interfaz.</p></div><div class="filters"><label><span class="sr-only">Buscar aplicación</span><input id="app-search" placeholder="Buscar aplicación…"></label><select id="period" aria-label="Periodo"><option value="today">Hoy</option><option value="month">Este mes</option><option value="all">Todo</option></select></div></div><div class="table-scroll"><table><thead><tr><th>Aplicación</th><th>↓ Actual</th><th>↑ Actual</th><th>Descargado</th><th>Subido</th><th>Total</th></tr></thead><tbody id="apps-body"></tbody></table></div></article>
+</section>
+<section id="interfaces" class="view">
+<div class="page-heading"><div><h1>Interfaces de red</h1><p>Adapta la monitorización a Ethernet, Wi-Fi o túneles. Cada interfaz se mide por separado.</p></div></div>
+<div id="interface-grid" class="interface-grid"></div><article class="card"><div class="card-head"><div><h2>DNS configurados</h2><p>Lectura de /etc/resolv.conf; puede incluir un resolvedor local.</p></div></div><div id="dns" class="dns-list"></div></article><article class="card"><div class="card-head"><div><h2>Diagnóstico de conexión</h2><p>Comprueba latencia y pérdida de paquetes hacia tu gateway local (3 paquetes ICMP).</p></div><button class="button secondary-btn" id="diagnostic">Probar gateway</button></div><p id="diagnostic-result" role="status">Sin prueba realizada.</p></article>
+</section>
+<section id="connections" class="view">
+<div class="page-heading"><div><h1>Conexiones</h1><p>Inspecciona conexiones TCP y UDP sin capturar contenido ni resolver dominios.</p></div><button class="button secondary-btn" id="reload-connections">Actualizar</button></div><article class="card"><div class="card-head"><div><h2>Conexiones detectadas</h2><p id="socket-count">Cargando…</p></div><input id="socket-search" placeholder="Buscar IP, puerto o proceso…" aria-label="Buscar conexiones"></div><div class="table-scroll"><table><thead><tr><th>Protocolo</th><th>Estado</th><th>Local</th><th>Remoto</th><th>Proceso</th></tr></thead><tbody id="socket-body"></tbody></table></div><p class="micro">Linux puede ocultar procesos de otros usuarios. No se registra el contenido de las conexiones.</p></article>
+</section>
+<section id="history" class="view">
+<div class="page-heading"><div><h1>Historial de datos</h1><p>Compara tus patrones de uso y exporta los datos registrados.</p></div><a class="button primary" href="api/export" download>Exportar CSV</a></div>
+<div class="metrics three"><article class="card metric"><div class="metric-label">Hoy</div><div class="value" id="history-today">Sin datos</div></article><article class="card metric"><div class="metric-label">Este mes</div><div class="value" id="history-month">Sin datos</div></article><article class="card metric"><div class="metric-label">Todo lo registrado</div><div class="value" id="history-total">Sin datos</div></article></div>
+<article class="card chart-card"><div class="card-head"><div><h2>Consumo diario</h2><p>Las barras representan datos observados, no estimaciones.</p></div><select id="history-days" aria-label="Rango del historial"><option value="7">7 días</option><option value="30" selected>30 días</option><option value="90">90 días</option><option value="366">365+ días</option></select></div><svg id="history-chart" viewBox="0 0 840 260" preserveAspectRatio="none" role="img" aria-label="Gráfica de consumo diario"></svg><div class="chart-footer"><span><i class="legend rx"></i> Descarga</span><span><i class="legend tx"></i> Subida</span></div></article>
+<article class="card"><div class="card-head"><h2>Detalle por día</h2><span class="muted" id="history-range"></span></div><div class="table-scroll"><table><thead><tr><th>Fecha</th><th>Descarga</th><th>Subida</th><th>Total</th><th>Registro</th></tr></thead><tbody id="history-body"></tbody></table></div></article>
+</section>
+<section id="settings" class="view">
+<div class="page-heading"><div><h1>Ajustes</h1><p>Personaliza la medición, las unidades, el consumo y el aspecto.</p></div></div>
+<form id="settings-form" class="card settings">
+<h2>Monitorización</h2><div class="setting"><div><label for="setting-iface">Interfaz de consumo</label><p>Automática elige una interfaz física si es posible.</p></div><select id="setting-iface"></select></div>
+<div class="setting"><div><label for="units">Unidades de velocidad</label><p>Mbps para comparar conexiones o MB/s para transferencias.</p></div><select id="units"><option value="bits">Bits por segundo</option><option value="bytes">Bytes por segundo</option></select></div>
+<h2>Presupuesto de datos</h2><div class="setting"><div><label for="budget">Límite mensual (GB)</label><p>0 desactiva el límite. Se usa GB decimal.</p></div><input type="number" min="0" max="1000000" step="0.1" id="budget" required></div><div class="setting"><div><label for="warning">Avisar al alcanzar (%)</label><p>Umbral del aviso visual.</p></div><input type="number" min="1" max="100" id="warning" required></div>
+<h2>Apariencia</h2><div class="setting"><div><label for="theme">Tema</label><p>La interfaz se ajusta a tu escritorio.</p></div><select id="theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></div>
+<div class="form-actions"><button class="button primary" type="submit">Guardar ajustes</button><span id="save-status" role="status"></span></div></form>
+<article class="card"><h2>Privacidad y medición</h2><p class="micro">Vigía conserva cantidades y nombres de procesos en SQLite, sin contenido de paquetes. La IP pública se consulta solo cuando lo eliges. El tráfico durante pausas del colector o en interfaces distintas no se incluye en el presupuesto seleccionado. No se modifican rutas, firewall ni VPN.</p></article>
+</section>
+<footer><span>Vigía / FlowTech</span><span id="footer-status">Datos locales · actualización automática</span></footer>
+</main></div><div id="toast" class="toast hidden" role="status"></div></body></html>

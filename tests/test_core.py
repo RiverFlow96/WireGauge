@@ -1,6 +1,6 @@
 import tempfile, unittest
 from pathlib import Path
-from flownet.core import read_counters,counter_delta,parse_trace,TraceAccounting,nethogs_command
+from vigia.core import read_counters,counter_delta,parse_trace,TraceAccounting,nethogs_command
 
 class CoreTests(unittest.TestCase):
     def test_proc_reader(self):

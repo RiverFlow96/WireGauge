@@ -1,4 +1,4 @@
-# FlowNet
+# Vigía
 - Nunca ejecutar la GUI o el almacenamiento como root. Solo elevar NetHogs mediante la CLI y con consentimiento explícito del usuario.
 - No almacenar contenido de paquetes, URLs personales, credenciales ni tokens de servicio.
 - La API es exclusivamente loopback, con token/Host/Origin y tamaño de carga limitado.
