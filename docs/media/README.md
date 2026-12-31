@@ -1,22 +1,16 @@
 # WireGauge promotional media
 
 The two 1920×1080 PNGs are original branded compositions. The radar logo is the
-project's existing SVG; the dashboard and individual panels were rendered from the
-actual loopback WireGauge HTTP interface using a temporary SQLite database with
-synthetic network telemetry, documentation-only IP addresses, and fictional process
-measurements. No privileged capture, Proton connection, IP lookup or user history
-was accessed. They are not screenshots of a live connection or the native Tauri
-window.
+project's SVG; the dashboard and panels are screenshots of the actual v0.4
+local interface using synthetic telemetry and documentation-only IP addresses.
+No real VPN was switched, no privileged capture or user history was accessed.
+They are not screenshots of a live connection or a Windows/Tauri window.
 
 - `wiregauge-overview.png` — brand and dashboard overview.
 - `wiregauge-features.png` — VPN atlas, process usage and traffic history.
 
-To regenerate, install Playwright and a Chromium browser, then from the repository root:
-
-```bash
-PYTHONPATH=. python3 tools/render_promos.py
-```
-
-Set `WIREGAUGE_TEST_CHROMIUM=/path/to/chromium` to use a locally installed
-browser. No AI model, CDN, remote fonts or external image service is used.
-The images are distributed with the project under its MIT license.
+The original reproducible renderer is retained in the Git history at
+[7179386](https://github.com/RiverFlow96/WireGauge/tree/7179386), the v0.4
+documentation commit. The Rust migration preserves the same frontend and
+validates it against the native backend. The images use no external image
+service and are distributed under the project's MIT license.

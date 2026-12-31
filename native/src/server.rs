@@ -8,6 +8,11 @@ use tiny_http::{Header,Method,Request,Response,StatusCode};
 const MAX_BODY:usize=1_048_576;
 const CSP:&str="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
+// Tokens are fixed-length random secrets; compare all bytes rather than accepting
+// a timing-dependent common prefix. Presented lengths are public.
+fn secret_eq(presented:&str,expected:&str)->bool{
+    presented.len()==expected.len()&&presented.bytes().zip(expected.bytes()).fold(0u8,|acc,(a,b)|acc|(a^b))==0
+}
 pub struct Api{
  pub monitor:Arc<Mutex<Monitor>>,pub capture:CaptureManager,
  token:String,capture_token:String,host:String,
@@ -56,8 +61,9 @@ impl Api{
  fn dispatch(&self,req:&mut Request)->Result<Reply,String>{
   let hosts=header(req,"Host");let origin=header(req,"Origin");let fetchsite=header(req,"Sec-Fetch-Site");
   let expected_origin=format!("http://{}",self.host);
-  if req.remote_addr().is_some_and(|a|!a.ip().is_loopback())||hosts.as_slice()!=[self.host.as_str()]||origin.len()>1||origin.first().is_some_and(|v|*v!=expected_origin)||fetchsite.len()>1||fetchsite.iter().any(|v|matches!(*v,"cross-site"|"same-site")){return Ok(Reply::json(403,json!({"error":"Acceso no autorizado"})))}
-  let base=format!("/{}/",self.token);let Some(rest)=req.url().strip_prefix(&base)else{return Ok(Reply::json(404,json!({"error":"No encontrado"})))};
+  if req.remote_addr().is_some_and(|a|!a.ip().is_loopback())||hosts.as_slice()!=[self.host.as_str()]||origin.len()>1||origin.first().is_some_and(|v|*v!=expected_origin)||fetchsite.len()>1||fetchsite.iter().any(|v|v.eq_ignore_ascii_case("cross-site")||v.eq_ignore_ascii_case("same-site")){return Ok(Reply::json(403,json!({"error":"Acceso no autorizado"})))}
+  let Some((presented,rest))=req.url().strip_prefix('/').and_then(|s|s.split_once('/')) else{return Ok(Reply::json(404,json!({"error":"No encontrado"})))};
+  if !secret_eq(presented,&self.token){return Ok(Reply::json(404,json!({"error":"No encontrado"})))}
   let (route,query)=rest.split_once('?').unwrap_or((rest,""));let route=route.to_string();let query=query.to_string();
   let method=req.method().clone();
   if method==Method::Get{
@@ -97,7 +103,7 @@ impl Api{
    if lengths.len()!=1||!header(req,"Transfer-Encoding").is_empty(){return Ok(Reply::json(413,json!({"error":"Longitud de solicitud ambigua"})))}
    let declared=lengths[0].parse::<usize>().ok();
    let Some(len)=req.body_length().filter(|n|*n>0&&*n<=MAX_BODY&&Some(*n)==declared)else{return Ok(Reply::json(413,json!({"error":"Payload inválido"})))};
-   if route=="api/ingest"&&header(req,"X-WireGauge-Capture").as_slice()!=[self.capture_token.as_str()]{return Ok(Reply::json(403,json!({"error":"Captura no autorizada"})))}
+   if route=="api/ingest"{let tokens=header(req,"X-WireGauge-Capture");if tokens.len()!=1||!secret_eq(tokens[0],&self.capture_token){return Ok(Reply::json(403,json!({"error":"Captura no autorizada"})))}}
    let mut body=Vec::with_capacity(len);req.as_reader().take(len as u64).read_to_end(&mut body).map_err(|_|"Payload incompleto")?;
    if body.len()!=len{return Err("Payload incompleto".into())}
    let data:Value=serde_json::from_slice(&body).map_err(|_|"JSON inválido")?;
@@ -139,3 +145,5 @@ impl Reply{
   let _=req.respond(response);
  }
 }
+
+#[cfg(test)]mod tests{use super::*;#[test]fn complete_token_matches(){assert!(secret_eq("abc123","abc123"));assert!(!secret_eq("abc123","abc124"));assert!(!secret_eq("abc12","abc123"));assert!(!secret_eq("abc123x","abc123"));}}

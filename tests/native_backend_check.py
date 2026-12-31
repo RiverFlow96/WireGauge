@@ -2,7 +2,7 @@
 Uses an isolated data directory. No actual VPN connection, IP lookup, ping or privilege request.
 """
 from __future__ import annotations
-import json,os,queue,sqlite3,subprocess,sys,tempfile,threading,time
+import json,os,queue,socket,sqlite3,subprocess,sys,tempfile,threading,time
 from pathlib import Path
 from urllib import request,error
 from urllib.parse import urlsplit
@@ -76,6 +76,19 @@ def main():
             status(403,lambda:req("api/state",headers={"Origin":"https://evil.example"}))
             status(404,lambda:req("%2e%2e/traffic.sqlite3"))
             status(403,lambda:post("api/ingest",{}))
+            status(403,lambda:post("api/ingest",{},{"X-WireGauge-Capture":"wrong"}))
+            def raw_http(headers,body=b"",method="POST"):
+                start=f"{method} {parsed.path}api/config HTTP/1.1\r\n"
+                fields="".join(f"{k}: {v}\r\n" for k,v in headers)
+                with socket.create_connection(("127.0.0.1",parsed.port),timeout=4) as c:
+                    c.sendall((start+fields+"Connection: close\r\n\r\n").encode("ascii")+body)
+                    c.shutdown(socket.SHUT_WR)
+                    raw=c.recv(2048).decode("ascii","replace")
+                    return int(raw.split(" ",2)[1])
+            host=f"127.0.0.1:{parsed.port}"
+            assert raw_http([("Host",host),("Host","evil.test"),("Content-Type","application/json"),("Content-Length","2")],b"{}") in (400,403,413)
+            assert raw_http([("Host",host),("Content-Type","application/json"),("Content-Length","2"),("Content-Length","2")],b"{}") in (400,403,413)
+            assert raw_http([("Host",host),("Content-Type","application/json"),("Transfer-Encoding","chunked")],b"2\r\n{}\r\n0\r\n\r\n") in (400,403,413)
             status(404,lambda:req("unknown"))
             status(404,lambda:opener.open(f"http://127.0.0.1:{parsed.port}/api/state",timeout=3))
             status(400,lambda:post("api/update/stage",{"version":"99.0.0","confirm":True}))

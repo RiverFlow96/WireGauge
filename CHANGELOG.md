@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 — 2026-12-31
+- Migración de ejecución a Rust: API privada, monitor, SQLite compatible, configuración, captures Linux, updater firmado de instalación fuente y launcher Tauri. Sin Python en la aplicación instalada.
+- Plataforma Windows nativa con IP Helper API: contadores por interfaz, metadatos IP/DNS/gateway, historial y sockets/PID. La atribución de bytes por proceso y control Proton permanecen limitados a Linux.
+- Instalación AppImage Linux y NSIS Windows por CI nativa x86_64; hashes SHA-256, publicación conjunta solo tras las pruebas. El canal de instalación manual no es una firma de código.
+- Revisión de seguridad: validación HTTP/archivos/SQLite, helper root, sesión y actualizaciones, y revisión de dependencias RustSec.
+
 ## 0.4.0 — 2026-12-31
 - Animación breve de apertura inspirada en radar, sin bloquear la interfaz ni fingir progreso; desactivable.
 - Personalización persistente: cuatro acentos con contraste comprobado en tema claro/oscuro, densidad cómoda/compacta, rango inicial de gráfica (30/60/120 s), movimiento reducido.
