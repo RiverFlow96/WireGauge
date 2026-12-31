@@ -1,0 +1,142 @@
+"""End-to-end contract test of the compiled Rust backend, on Linux or Windows.
+Uses an isolated data directory. No actual VPN connection, IP lookup, ping or privilege request.
+"""
+from __future__ import annotations
+import json,os,queue,sqlite3,subprocess,sys,tempfile,threading,time
+from pathlib import Path
+from urllib import request,error
+from urllib.parse import urlsplit
+
+class NoRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+opener=request.build_opener(request.ProxyHandler({}),NoRedirect())
+
+def main():
+    binary=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path("native/target/debug")/("wiregauge-backend.exe" if os.name=="nt" else "wiregauge-backend")
+    assert binary.is_file(),binary
+    with tempfile.TemporaryDirectory(prefix="wiregauge-contract-") as tmp:
+        base=Path(tmp);env=os.environ.copy()
+        env["XDG_DATA_HOME"]=str(base);env["LOCALAPPDATA"]=str(base)
+        data=base/"WireGauge/data" if os.name=="nt" else base/"flownet"
+        data.mkdir(parents=True)
+        db=data/"traffic.sqlite3"
+        with sqlite3.connect(db) as sql:
+            # Exact original schema, so a schema-incompatible migration cannot pass.
+            sql.executescript("""CREATE TABLE traffic (day TEXT, iface TEXT, rx INTEGER NOT NULL, tx INTEGER NOT NULL, PRIMARY KEY(day,iface));
+            CREATE TABLE minute (ts INTEGER, iface TEXT, rx INTEGER NOT NULL, tx INTEGER NOT NULL, PRIMARY KEY(ts,iface));
+            CREATE TABLE apps (day TEXT, iface TEXT, app TEXT, rx INTEGER NOT NULL, tx INTEGER NOT NULL, PRIMARY KEY(day,iface,app));
+            CREATE TABLE config (key TEXT PRIMARY KEY,value TEXT NOT NULL);
+            INSERT INTO config VALUES ('budget_gb','23'); INSERT INTO config VALUES ('theme','"light"');
+            INSERT INTO traffic VALUES ('2099-01-01','legacy-sentinel',123,456);""")
+        process=subprocess.Popen([str(binary),"--parent"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        logged=queue.Queue()
+        threading.Thread(target=lambda:logged.put(process.stdout.readline().strip()),daemon=True).start()
+        try:
+            url=logged.get(timeout=25);parsed=urlsplit(url)
+            assert parsed.hostname=="127.0.0.1" and parsed.port and len(parsed.path.split("/")[1])>=32
+            def req(path,data=None,headers=None):
+                h=dict(headers or {})
+                body=None if data is None else json.dumps(data).encode()
+                if body is not None:h["Content-Type"]="application/json"
+                with opener.open(request.Request(url+path,data=body,headers=h),timeout=5) as r:
+                    return r.read(),r.headers
+            def get(path):return json.loads(req(path)[0])
+            def post(path,data,headers=None):return json.loads(req(path,data,headers)[0])
+            def status(code,call):
+                try:call()
+                except error.HTTPError as exc:assert exc.code==code,(exc.code,code)
+                else:raise AssertionError(f"expected HTTP {code}")
+            assert get("api/health")["ok"]
+            end=time.monotonic()+12
+            while True:
+                state=get("api/state")
+                if state["interfaces"]:break
+                assert time.monotonic()<end,state.get("error");time.sleep(.25)
+            assert state["collector"]=="rust" and state["config"]["budget_gb"]==23 and state["config"]["theme"]=="light"
+            assert state["capabilities"]["platform"]==("windows" if os.name=="nt" else "linux")
+            assert all(isinstance(r["rx"],int) and r["rx"]>=0 and r["tx"]>=0 for r in state["interfaces"])
+            assert all("name" in r and "display_name" in r and "addresses" in r for r in state["interfaces"])
+            new=post("api/config",{"accent":"iris","density":"compact","live_range":30,"motion":"reduce","startup_animation":False})
+            assert new["accent"]=="iris" and new["budget_gb"]==23
+            html,h=req("");assert b'data-accent="iris"' in html and b'data-startup="off"' in html and "frame-ancestors 'none'" in h["Content-Security-Policy"]
+            req("app.js");req("style.css");assert len(get("world.json"))==176
+            assert len(get("api/history?days=7"))==7
+            csv,head=req("api/export");assert b"rx_bytes" in csv and "wiregauge-historial.csv" in head["Content-Disposition"]
+            assert isinstance(get("api/connections")["rows"],list)
+            assert get("api/update")["installer_mode"] is True or get("api/update")["trusted_key"] is False
+            assert isinstance(get("api/vpn")["available"],bool)
+            status(400,lambda:post("api/config",{"live_range":90}))
+            status(400,lambda:post("api/config",{"startup_animation":1}))
+            status(413,lambda:post("api/config",{"extra":"a"*1_048_577}))
+            status(400,lambda:post("api/vpn/connect",{"mode":"country","country":"../","paid":True}))
+            status(403,lambda:post("api/config",{"theme":"dark"},{"Origin":"https://evil.example"}))
+            status(403,lambda:req("api/state",headers={"Host":"example.invalid"}))
+            status(403,lambda:req("api/state",headers={"Sec-Fetch-Site":"cross-site"}))
+            status(403,lambda:req("api/state",headers={"Origin":"https://evil.example"}))
+            status(404,lambda:req("%2e%2e/traffic.sqlite3"))
+            status(403,lambda:post("api/ingest",{}))
+            status(404,lambda:req("unknown"))
+            status(404,lambda:opener.open(f"http://127.0.0.1:{parsed.port}/api/state",timeout=3))
+            status(400,lambda:post("api/update/stage",{"version":"99.0.0","confirm":True}))
+            duplicate=subprocess.run([str(binary),"--parent"],env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=8)
+            assert duplicate.returncode!=0 and not duplicate.stdout
+            if os.name=="nt":
+                assert not state["capabilities"]["native_process_bytes"]
+                assert not get("api/vpn")["supported"]
+                assert get("api/apps")==[]
+                status(400,lambda:post("api/capture/start",{}))
+            chrome=os.environ.get("WIREGAUGE_TEST_CHROMIUM")
+            if chrome:
+                from playwright.sync_api import sync_playwright,expect
+                with sync_playwright() as p:
+                    browser=p.chromium.launch(executable_path=chrome,args=["--no-sandbox","--disable-dev-shm-usage"])
+                    page=browser.new_page(viewport={"width":1400,"height":900})
+                    errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
+                    page.goto(url);expect(page.locator("html")).to_have_attribute("data-accent","iris")
+                    expect(page.locator("#active-iface")).not_to_have_text("—")
+                    page.get_by_role("button",name="Aplicaciones",exact=True).click()
+                    page.get_by_role("button",name="Interfaces",exact=True).click()
+                    expect(page.locator("#interface-grid article")).not_to_have_count(0)
+                    page.get_by_role("button",name="Conexiones",exact=True).click()
+                    expect(page.locator("#socket-count")).not_to_contain_text("Cargando")
+                    page.get_by_role("button",name="VPN",exact=True).click()
+                    expect(page.locator("#world-map [data-code]")).to_have_count(176)
+                    page.locator("#vpn-country").select_option("US")
+                    expect(page.locator("#map-selected-country")).not_to_have_text("Sin seleccionar")
+                    assert page.locator("#vpn-connect").is_disabled()
+                    page.get_by_role("button",name="Historial",exact=True).click()
+                    expect(page.locator("#history-body tr")).to_have_count(30)
+                    page.get_by_role("button",name="Ajustes",exact=True).click()
+                    expect(page.locator("#update-current")).not_to_have_text("—")
+                    page.locator("#theme").select_option("dark")
+                    page.get_by_role("button",name="Guardar ajustes").click()
+                    expect(page.locator("html")).to_have_attribute("data-theme","dark")
+                    page.set_viewport_size({"width":390,"height":844})
+                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                    assert not errors,errors
+                    browser.close()
+                print("Native backend browser: seven views, map, persistent settings, responsive; zero JS exceptions: PASS")
+            print("Native backend smoke: private session, real adapter counters, API/CSV/map, legacy DB, settings, lock, security: PASS")
+        finally:
+            process.stdin.close()
+            try:code=process.wait(timeout=10)
+            except subprocess.TimeoutExpired:process.kill();process.wait();raise
+            assert code==0,process.stderr.read()
+        assert not (data/"session.json").exists()
+        with sqlite3.connect(db) as sql:
+            assert sql.execute("SELECT rx,tx FROM traffic WHERE iface='legacy-sentinel'").fetchone()==(123,456)
+            assert json.loads(sql.execute("SELECT value FROM config WHERE key='accent'").fetchone()[0])=="iris"
+        if os.name!="nt":
+            # Real filesystem rejection paths, isolated fixture only.
+            sentinel=base/"keep-me";sentinel.write_text("do not change")
+            lock=data/"service.lock";lock.unlink();lock.symlink_to(sentinel)
+            failed=subprocess.run([str(binary),"--parent"],env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=8)
+            assert failed.returncode!=0 and not failed.stdout and sentinel.read_text()=="do not change"
+            lock.unlink()
+            session_file=data/"session.json";session_file.symlink_to(sentinel)
+            failed=subprocess.run([str(binary),"--parent"],env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=8)
+            assert failed.returncode!=0 and sentinel.read_text()=="do not change"
+            session_file.unlink()
+            print("Native backend security: non-followed lock/session symlinks, no target mutation: PASS")
+if __name__=="__main__":main()
