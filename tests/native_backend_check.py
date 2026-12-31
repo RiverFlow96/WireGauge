@@ -151,11 +151,39 @@ def main():
                                 frames.append(Image.open(BytesIO(launch.screenshot())).convert("RGB"));now=time.monotonic()
                                 durations.append(max(40,round((now-last)*1000)));last=now
                                 time.sleep(.045)
-                            frames.append(Image.open(BytesIO(launch.screenshot())).convert("RGB"));durations.append(900)
+                            expect(signature).to_have_count(0,timeout=1800)
+                            launch.wait_for_timeout(350)
+                            frames.append(Image.open(BytesIO(launch.screenshot())).convert("RGB"));durations.append(1800)
                             frames[0].save(recording,save_all=True,append_images=frames[1:],duration=durations,loop=0,disposal=2,optimize=True)
                         expect(signature).to_have_count(0,timeout=1800)
                         expect(launch.locator("#active-iface")).not_to_have_text("—")
                         launch.close()
+                    # Wordmark is measured using text range bounds, not only container size.
+                    for theme in ("light","dark"):
+                        post("api/config",{"theme":theme,"motion":"reduce","startup_animation":False})
+                        brand_page=browser.new_page(viewport={"width":1440,"height":900})
+                        brand_page.goto(url)
+                        for width in (1440,1181,1180,1152,1024,801,800,600,481,480,390,320):
+                            brand_page.set_viewport_size({"width":width,"height":720})
+                            bounds=brand_page.evaluate("""()=>{
+                                const sidebar=document.querySelector('.sidebar'),brand=sidebar.querySelector('.brand'),logo=brand.querySelector('img'),title=brand.querySelector('strong'),subtitle=brand.querySelector('small');
+                                const area=sidebar.getBoundingClientRect(),picture=logo.getBoundingClientRect(),box=brand.getBoundingClientRect();
+                                function measured(el){const range=document.createRange();range.selectNodeContents(el);const r=range.getBoundingClientRect();return {visible:el.getClientRects().length>0,right:r.right,left:r.left,width:r.width};}
+                                return {right:area.right,left:area.left,brandRight:box.right,logoRight:picture.right,logoWidth:picture.width,title:measured(title),subtitle:measured(subtitle),text:title.textContent};
+                            }""")
+                            assert bounds["logoWidth"]>=32,(theme,width,bounds)
+                            assert bounds["text"]=="WireGauge"
+                            if 481<=width<=800:
+                                assert not bounds["title"]["visible"],(theme,width,bounds)
+                            else:
+                                title=bounds["title"]
+                                assert title["visible"] and title["width"]>0,(theme,width,bounds)
+                                assert title["left"]>=bounds["logoRight"] and title["right"]<=bounds["right"]-3,(theme,width,bounds)
+                                if bounds["subtitle"]["visible"]:
+                                    assert bounds["subtitle"]["right"]<=bounds["right"]-3,(theme,width,bounds)
+                        brand_page.close()
+                    print("Native brand: full text bounds in expanded desktop/mobile, intentional icon-only rail: 24 viewport/theme cases PASS")
+                    post("api/config",{"theme":"light","motion":"system","startup_animation":True})
                     # The overlay cannot delay pointer or keyboard interactions, or persist after resize.
                     for event in ("click","keyboard","resize"):
                         launch=browser.new_page(viewport={"width":1152,"height":720});launch.goto(url,wait_until="domcontentloaded")
