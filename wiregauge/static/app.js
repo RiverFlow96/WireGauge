@@ -136,7 +136,7 @@ function markMap(){
 }
 function renderVpn(){
     if(!state)return;
-    put("vpn-tunnel",(state.tunnels||[]).map(n=>state.interfaces?.find(i=>i.name===n)?.display_name||n).join(", ")||"No detectado");
+    put("vpn-tunnel",(state.tunnels||[]).map(n=>state.interfaces?.find(i=>i.name===n)?.display_name||n).join(", ")||(state.metadata_stale?"Estado no disponible":"No detectado"));
     put("vpn-current-country",state.geo?.error?"Sin verificar":state.geo?.country||"Sin verificar");markMap();
 }
 async function loadAtlas(){
@@ -192,11 +192,11 @@ $("stop-capture").addEventListener("click",async()=>{try{await request("api/capt
 let updateData=null,updateBusy=false;
 function renderUpdate(d){
     updateData=d;
-    put("update-current",d.current);put("update-target",d.available||"—");
-    put("update-channel",({idle:"Sin consultar",current:"Al día",available:"Disponible",staged:"Preparada",untrusted:"Sin confianza",unavailable:"No disponible",installer:"Instalador disponible"})[d.status]||"No disponible");
-    put("update-trust",d.installer_mode?"Instalador manual; no se ha verificado firma de código.":d.trusted_key?"Clave pública local disponible. La firma se verifica al descargar.":"Canal sin clave pública de confianza. Descarga bloqueada.");
-put("update-channel-description",d.installer_mode?"Canal estable · instalador manual":"Canal estable · aplicación completa");
-show("update-installer",d.status==="installer");if(d.status==="installer")put("update-installer-url",d.download_url);
+    put("update-current",d.current);put("update-target",d.latest||d.available||"—");
+    put("update-channel",({idle:"Sin consultar",current:"Al día",available:"Disponible",staged:"Preparada",untrusted:"Sin confianza",unavailable:"No disponible",error:"Error de consulta",installer:"Instalador disponible"})[d.status]||"No disponible");
+    put("update-trust",(d.installer_mode||d.status==="installer")?"Instalador manual; comprueba SHA-256. No se ha verificado firma de código.":d.trusted_key?"Clave pública local disponible. La firma se verifica al descargar.":"Canal sin clave pública de confianza. Descarga bloqueada.");
+put("update-channel-description",d.installer_mode?"Canal estable · instalador manual":d.status==="installer"?"Canal estable · instalador manual alternativo":"Canal estable · aplicación completa");
+show("update-installer",d.status==="installer");if(d.status==="installer"){put("update-installer-url",d.download_url);put("update-checksum-url",d.checksum_url||"Consulta SHA256SUMS en la release.");}
     put("update-result",d.message);$("update-stage").disabled=updateBusy||d.status!=="available";$("update-check").disabled=updateBusy;
     show("update-install",d.status==="staged");
     if(d.status==="staged")put("update-command","systemctl --user stop wiregauge.service\nwiregauge update-apply "+d.available+" --confirm\nsystemctl --user start wiregauge.service");
@@ -204,7 +204,7 @@ show("update-installer",d.status==="installer");if(d.status==="installer")put("u
 async function updateStatus(){if(updateBusy)return;try{renderUpdate(await request("api/update"))}catch(e){put("update-result",e.message)}}
 async function updateAction(stage){
     if(updateBusy)return;
-    if(stage&&(!updateData?.available||!window.confirm("¿Descargar y verificar WireGauge "+updateData.available+"? No se instalará todavía.")))return;
+    if(stage&&(updateData?.status!=="available"||!updateData.available||!window.confirm("¿Descargar y verificar WireGauge "+updateData.available+"? No se instalará todavía.")))return;
     updateBusy=true;$("update-stage").disabled=true;$("update-check").disabled=true;
     put("update-result",stage?"Descargando y verificando firma y SHA-256…":"Consultando el canal estable…");
     try{const d=await request(stage?"api/update/stage":"api/update/check",stage?{version:updateData.available,confirm:true}:{});updateBusy=false;renderUpdate(d)}

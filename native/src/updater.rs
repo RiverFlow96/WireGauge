@@ -14,6 +14,7 @@ const CURRENT:&str=env!("CARGO_PKG_VERSION");
 const MAX_BUNDLE:usize=100*1024*1024;
 const MAX_EXPANDED:u64=200*1024*1024;
 const MAX_META:usize=64*1024;
+const MAX_RELEASE_JSON:usize=512*1024;
 const REQUIRED:[&str;3]=["wiregauge-backend","wiregauge-desktop","icon.svg"];
 fn uid()->u32{unsafe{libc::geteuid()}}
 fn fail<T>(text:&str)->Result<T>{Err(text.into())}
@@ -170,21 +171,37 @@ impl SourceUpdater{
         out["current"]=json!(CURRENT);out["channel"]=json!(REPO);out["installer_mode"]=json!(false);
         out["trusted_key"]=json!(self.key.as_deref().is_some_and(|p|key(p).is_ok()));out
     }
-    fn check_release(&mut self,release:Value)->Result<()>{
-        if release["draft"]!=false||release["prerelease"]!=false{return fail("No es una publicación estable.")}
-        let target=release["tag_name"].as_str().and_then(|s|s.strip_prefix('v')).ok_or("Etiqueta de publicación inválida.")?;
-        let new=version(target)?>version(CURRENT)?;
-        let expected=urls(target,arch()?)?;
+    fn check_release(&mut self,release:Value)->Result<()>{self.check_release_for(release,CURRENT,arch()?)}
+    fn check_release_for(&mut self,release:Value,current:&str,machine:&str)->Result<()>{
+        let target=crate::operations::stable_release_version(&release)?;
+        let new=version(target)?>version(current)?;
+        let mut installer=crate::operations::installer_release(&release,current,"linux",machine)?;
+        let expected=urls(target,machine)?;
         let assets=release["assets"].as_array().ok_or("Publicación inválida.")?;
-        if !new{self.result=json!({"status":"current","message":"No hay una versión estable más reciente.","available":null})}
-        else if !expected.iter().all(|url|assets.iter().any(|a|a["state"]=="uploaded"&&a["browser_download_url"].as_str()==Some(url.as_str()))){self.result=json!({"status":"unavailable","message":"La publicación no incluye un paquete completo firmado para este equipo.","available":null})}
-        else if self.key.as_deref().is_none_or(|p|key(p).is_err()){self.result=json!({"status":"untrusted","message":"Hay una versión más reciente, pero falta una clave pública de confianza. Descarga bloqueada.","available":target})}
-        else{self.result=json!({"status":"available","message":"Hay una actualización disponible. Se descargará solo con tu confirmación.","available":target})}
+        let signed=expected.iter().all(|url|assets.iter().any(|a|a["state"]=="uploaded"&&a["browser_download_url"].as_str()==Some(url.as_str())));
+        if !new{self.result=installer;}
+        else if !signed{
+            // Official AppImage is an explicitly manual alternative, never staged
+            // as a signed source upgrade. Always disclose the actual release.
+            if installer["status"]=="installer"{
+                installer["message"]=json!("Hay una nueva versión con AppImage, pero no un paquete fuente firmado. Descarga manualmente y comprueba SHA-256; cierra el servicio anterior antes de abrirla.");
+            }else{
+                installer["message"]=json!("Hay una versión más reciente, pero no un paquete fuente firmado ni un instalador compatible.");
+            }
+            self.result=installer;
+        }
+        else if self.key.as_deref().is_none_or(|p|key(p).is_err()){
+            if installer["status"]=="installer"{
+                installer["message"]=json!("Falta la clave pública de confianza para actualizar la instalación fuente. Puedes descargar manualmente el AppImage y comprobar SHA-256; cierra el servicio anterior antes de abrirla.");
+                self.result=installer;
+            }else{self.result=json!({"status":"untrusted","message":"Hay una versión más reciente, pero falta una clave pública de confianza. Descarga bloqueada.","available":target,"latest":target});}
+        }
+        else{self.result=json!({"status":"available","message":"Hay una actualización disponible. Se descargará solo con tu confirmación.","available":target,"latest":target});}
         Ok(())
     }
     pub fn check(&mut self)->Value{
-        if let Err(e)=fetch(LATEST,MAX_META).and_then(|bytes|serde_json::from_slice(&bytes).map_err(|_|"Respuesta del canal inválida.".to_string())).and_then(|release|self.check_release(release)){
-            self.result=json!({"status":"unavailable","message":e,"available":null});
+        if let Err(e)=fetch(LATEST,MAX_RELEASE_JSON).and_then(|bytes|serde_json::from_slice(&bytes).map_err(|_|"Respuesta del canal inválida.".to_string())).and_then(|release|self.check_release(release)){
+            self.result=json!({"status":"error","message":e,"available":null,"latest":null});
         }self.status()
     }
     pub fn stage(&mut self,target:&str,confirm:bool)->Result<Value>{
@@ -208,7 +225,7 @@ impl SourceUpdater{
         unpack(&archive,&work.path().join("app"),&m)?;
         sync_dir(work.path())?;
         let ready=root.join(format!("v{target}"));no_replace(work.path(),&ready)?;sync_dir(root)?;
-        self.result=json!({"status":"staged","available":target,"message":"Paquete verificado y preparado. Todavía no se ha instalado.","stage":ready.to_string_lossy()});
+        self.result=json!({"status":"staged","available":target,"latest":target,"message":"Paquete verificado y preparado. Todavía no se ha instalado.","stage":ready.to_string_lossy()});
         Ok(self.status())
     }
 }
@@ -284,6 +301,20 @@ pub fn apply_or_rollback(target:Option<&str>,rollback:bool)->Result<PathBuf>{
         let mut bytes=[0u8;32];getrandom::fill(&mut bytes).unwrap();let s=SigningKey::from_bytes(&bytes);bytes.fill(0);
         write_file(key_path,s.verifying_key().to_public_key_pem(Default::default()).unwrap().as_bytes()).unwrap();
         s.sign(raw).to_bytes().to_vec()
+    }
+    #[test]fn source_updater_reports_newer_manual_installer_without_trusting_it(){
+        let mut u=SourceUpdater{root:None,key:None,result:json!({})};
+        let prefix=format!("{REPO}/releases/download/v0.5.0");
+        let release=json!({"draft":false,"prerelease":false,"tag_name":"v0.5.0","assets":[
+            {"name":"WireGauge-v0.5.0-linux-x86_64.AppImage","state":"uploaded","browser_download_url":format!("{prefix}/WireGauge-v0.5.0-linux-x86_64.AppImage"),"size":100},
+            {"name":"SHA256SUMS","state":"uploaded","browser_download_url":format!("{prefix}/SHA256SUMS"),"size":213}
+        ]});
+        u.check_release_for(release.clone(),"0.4.0","x86_64").unwrap();
+        let s=u.status();assert_eq!(s["latest"],"0.5.0");assert_eq!(s["status"],"installer");
+        assert_eq!(s["installer_mode"],false);assert_eq!(s["trusted_key"],false);
+        assert!(u.stage("0.5.0",true).is_err(),"manual installer must not be staged");
+        u.check_release_for(release,"0.5.0","x86_64").unwrap();
+        assert_eq!(u.status()["latest"],"0.5.0");assert_eq!(u.status()["status"],"current");
     }
     #[test]fn strict_versions_redirects(){
         for v in ["0.1","01.2.3","1.2.3-dev","../../1.0.0"]{assert!(version(v).is_err())}
