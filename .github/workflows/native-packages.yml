@@ -128,6 +128,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/native_backend_check.py "$path"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ('${{ matrix.platform }}' -eq 'linux') {
+            python tests/waybar_backend_check.py "$path"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           New-Item -ItemType Directory -Force desktop/binaries | Out-Null
           $sidecar = 'desktop/binaries/wiregauge-backend-${{ matrix.target }}${{ matrix.extension }}'
           Copy-Item -LiteralPath $path -Destination $sidecar

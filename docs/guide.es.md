@@ -79,6 +79,14 @@ ejemplo `hyprpolkitagent`. Si el sistema no permite diálogo, no ejecutes WireGa
 con sudo; el monitoreo agregado funciona sin captura. Cerrar la ventana de un
 servicio persistente no detiene el servicio.
 
+## Integración con Waybar / Hyprland
+
+La rama de desarrollo 0.6.0 tiene un módulo de Waybar propio. No es una ventana
+flotante y no necesita abrir WireGauge. Puedes incorporarlo a tu barra
+existente siguiendo la [guía de Waybar](waybar.md), con un ejemplo JSONC y CSS.
+Los valores de velocidad proceden del kernel o del colector ya activo; el
+consumo diario aparece únicamente cuando se ha registrado en WireGauge.
+
 ## Historial y privacidad
 
 SQLite mantiene el esquema de versiones anteriores. Linux reutiliza

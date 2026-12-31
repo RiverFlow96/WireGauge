@@ -1,0 +1,19 @@
+/* Optional styling; add to your existing Waybar CSS, not a replacement. */
+#custom-wiregauge {
+    margin: 0 4px;
+    padding: 0 9px;
+    border-radius: 7px;
+    background: rgba(108, 145, 160, 0.12);
+}
+#custom-wiregauge.online {
+    border-bottom: 2px solid #55c5a8;
+}
+#custom-wiregauge.partial {
+    border-bottom: 2px solid #eeb55b;
+}
+#custom-wiregauge.offline {
+    opacity: 0.68;
+}
+#custom-wiregauge.vpn {
+    border-bottom-color: #8ca8f2;
+}

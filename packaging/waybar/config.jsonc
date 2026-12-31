@@ -1,0 +1,13 @@
+{
+    // Copy this module into your existing Waybar configuration. Also add
+    // "custom/wiregauge" to your existing modules-left/center/right array.
+    "custom/wiregauge": {
+        "exec": "\"$HOME/.local/bin/wiregauge\" waybar",
+        "return-type": "json",
+        "interval": 2,
+        "format": "{}",
+        "tooltip": true,
+        "escape": true,
+        "exec-on-event": false
+    }
+}

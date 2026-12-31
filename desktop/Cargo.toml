@@ -1,6 +1,6 @@
 [package]
 name = "wiregauge-desktop"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2021"
 description = "WireGauge network monitor native Linux and Windows desktop shell"
 

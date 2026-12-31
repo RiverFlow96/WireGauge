@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 — en desarrollo
+- Integración nativa Linux con Waybar: comando `wiregauge waybar`, una sola línea JSON por consulta y tooltip con velocidad, interfaz, túneles y consumo diario observado.
+- Reutiliza el colector activo mediante una consulta privada y acotada; sin colector, mide dos snapshots del kernel sin abrir la aplicación, escribir SQLite o arrancar otro servicio. Datos desconocidos aparecen como tales.
+- Configuración JSONC y CSS separadas para Hyprland/Waybar, sin editar la instalación o configuración del usuario. Sin dependencias nuevas, sin elevación, sin consultas externas ni consumo IA.
+
 ## 0.5.1 — en desarrollo
 - Los contadores de interfaz siguen registrándose si falla la consulta de metadatos; se muestra el estado parcial y se suspende atribución hasta recuperar la ruta. No se inventan túneles, direcciones ni velocidades.
 - Se rechazan muestras vacías o no monotónicas sin perder la referencia de contadores; el protocolo WG1 evita emitir cabeceras parciales por claves inválidas.

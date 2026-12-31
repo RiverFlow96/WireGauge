@@ -9,7 +9,7 @@
 A native, local-first network monitor for Linux and Windows.
 Real bandwidth, local data history, process visibility and VPN insights, powered by Rust.
 
-**[Source v0.5.1 (development)](CHANGELOG.md)** · **[Latest published v0.5.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.5.0)** · **[Linux / Windows](#download)** · **[MIT](LICENSE)**
+**[Source v0.6.0 (development)](CHANGELOG.md)** · **[Latest published v0.5.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.5.0)** · **[Linux / Windows](#download)** · **[MIT](LICENSE)**
 
 [Features](#features) · [Download](#download) · [Architecture](#architecture) · [Security](#privacy-and-security) · [Guía en español](docs/guide.es.md)
 
@@ -39,6 +39,7 @@ no WireGauge account, cloud subscription, telemetry or AI usage.
 | **Connections** | Local TCP/UDP sockets, visible process names | TCP/UDP tables via native API, visible process names; UDP peer may be unknown |
 | **Bytes by process** | Optional NetHogs capture through fixed Polkit helper | Not available in this release; not estimated |
 | **VPN atlas** | 176 offline countries, IP lookup, official Proton CLI connection request | Offline map and optional IP lookup; no VPN client control |
+| **Waybar** | Native one-shot JSON module: live interface rates, local tunnel status and observed daily bytes when the collector is active | Not applicable |
 | **Personalization** | Light/dark, four accents, two densities, chart interval, optional animated logo startup | Same |
 | **Updates** | Signed source-install staging/atomic swap (trusted key required); AppImage manual releases | Manual NSIS release download and checksum; no automatic trusted binary update |
 
@@ -46,6 +47,19 @@ Data is observed per interface, not summed across physical interfaces and VPN
 tunnels. The v0.5.1 development branch keeps real interface counters recording if metadata temporarily fails; it shows a partial state and suspends process attribution until route metadata recovers. Windows uses native IP Helper API (`GetIfTable2`, `GetAdaptersAddresses`,
 `GetBestInterfaceEx`, TCP/UDP owner tables); Linux uses kernel counters, sysfs,
 getifaddrs and procfs. Missing metadata/capabilities are shown explicitly.
+
+## Linux Waybar / Hyprland
+
+The native development version 0.6.0 supports a Waybar custom module rather
+than a floating window. Run `~/.local/bin/wiregauge waybar` after a source
+installation, or build the standalone read-only backend as described in the
+[Waybar setup guide](docs/waybar.md). The module can run while WireGauge's window
+and background service are both closed. It observes one adapter, never adds
+VPN and physical counters together, and does not require root or a new daemon.
+
+The example [Waybar configuration](packaging/waybar/config.jsonc) and
+[optional CSS](packaging/waybar/style.css) are provided separately and do not
+modify your existing desktop.
 
 ## Download
 
