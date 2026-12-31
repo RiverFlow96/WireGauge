@@ -19,3 +19,9 @@ Mapa offline de Natural Earth, selector de países accesible equivalente y estad
 
 ## Atlas VPN 0.3.1
 Atlas a ancho completo, oceanos carbón/petróleo y tierras salvia, retícula geográfica tenue y etiquetas oceánicas. Salida IP verificada: anillo verde y sombreado. Destino elegido: rombo cian y borde discontinuo; no implica conexión. Dos lecturas textuales, selector nativo accesible, estado vacío/error explícito, movimiento reducido y sin mapas remotos. Los marcadores son puntos interiores calculados por país, nunca la ubicación física de la IP.
+
+## Actualizaciones 0.3.2
+El centro vive dentro de Ajustes; usa el mismo panel, contraste y tokens de color.
+Versión instalada y disponible no se confunden. El estado de confianza y el resultado
+son texto visible y anunciado; solo la descarga confirmada habilita instrucciones de
+instalación separadas. Sin animaciones, sin consulta externa automática.

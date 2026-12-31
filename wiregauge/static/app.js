@@ -13,7 +13,7 @@ function element(tag,className,text){const e=document.createElement(tag);if(clas
 function svg(tag,attrs){const e=document.createElementNS(svgNS,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,String(v)));return e}
 async function request(route,body){const options=body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)};const r=await fetch(route,options);if(!r.ok){let problem;try{problem=await r.json()}catch{}throw new Error(problem?.error||"HTTP "+r.status)}const d=await r.json();if(d?.error&&route==="api/config")throw new Error(d.error);return d}
 function toast(s){put("toast",s);show("toast",true);clearTimeout(toast.timer);toast.timer=setTimeout(()=>show("toast",false),3500)}
-function setView(v){if(!views[v])return;currentView=v;document.querySelectorAll(".view").forEach(e=>e.classList.toggle("selected",e.id===v));document.querySelectorAll(".nav").forEach(e=>{e.classList.toggle("active",e.dataset.view===v);e.setAttribute("aria-current",e.dataset.view===v?"page":"false")});put("crumb",views[v]);if(v==="connections")loadConnections();if(v==="history")loadHistory();if(v==="applications")loadApps();if(v==="settings")syncSettings();if(v==="vpn-page")loadVpn();window.scrollTo(0,0)}
+function setView(v){if(!views[v])return;currentView=v;document.querySelectorAll(".view").forEach(e=>e.classList.toggle("selected",e.id===v));document.querySelectorAll(".nav").forEach(e=>{e.classList.toggle("active",e.dataset.view===v);e.setAttribute("aria-current",e.dataset.view===v?"page":"false")});put("crumb",views[v]);if(v==="connections")loadConnections();if(v==="history")loadHistory();if(v==="applications")loadApps();if(v==="settings"){syncSettings();updateStatus()}if(v==="vpn-page")loadVpn();window.scrollTo(0,0)}
 document.querySelectorAll("[data-view],[data-jump]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view||b.dataset.jump)));
 function syncOptions(select,list,selected,recommended){const options=[["auto","Automática"+(recommended?" · "+recommended:"")],...list.filter(i=>i.name!=="lo").map(i=>[i.name,i.name+" · "+({wifi:"Wi-Fi",ethernet:"Ethernet",tunnel:"Túnel",virtual:"Virtual"}[i.kind]||i.kind)])];if(selected!=="auto"&&!options.some(x=>x[0]===selected))options.push([selected,selected+" (no disponible)"]);const key=JSON.stringify(options);if(select.dataset.options!==key){select.replaceChildren(...options.map(([value,label])=>{const o=element("option","",label);o.value=value;return o}));select.dataset.options=key}select.value=selected}
 function syncSettings(){if(!state)return;const c=state.config;syncOptions($("setting-iface"),state.interfaces||[],c.interface,state.recommended);$("budget").value=c.budget_gb;$("warning").value=c.warning;$("theme").value=c.theme;$("units").value=c.units;settingsLoaded=true}
@@ -175,4 +175,24 @@ $("vpn-fastest").addEventListener("click",()=>vpnConnect("fastest"));
 $("vpn-check-ip").addEventListener("click",async()=>{const b=$("vpn-check-ip");b.disabled=true;try{const d=await request("api/geo",{});if(state){state.geo=d;renderGeo();renderVpn()}put("vpn-result",d.error||"País verificado: "+d.country)}catch(e){put("vpn-result",e.message)}finally{b.disabled=false}});
 $("start-capture").addEventListener("click",async()=>{try{const r=await request("api/capture/start",{});toast(r.error||"Autoriza el diálogo de permisos.");await poll()}catch(e){toast(e.message)}});
 $("stop-capture").addEventListener("click",async()=>{try{await request("api/capture/stop",{});await poll()}catch(e){toast(e.message)}});
+let updateData=null,updateBusy=false;
+function renderUpdate(d){
+    updateData=d;
+    put("update-current",d.current);put("update-target",d.available||"—");
+    put("update-channel",({idle:"Sin consultar",current:"Al día",available:"Disponible",staged:"Preparada",untrusted:"Sin confianza",unavailable:"No disponible"})[d.status]||"No disponible");
+    put("update-trust",d.trusted_key?"Clave pública local disponible. La firma se verifica al descargar.":"Canal sin clave pública de confianza. Descarga bloqueada.");
+    put("update-result",d.message);$("update-stage").disabled=updateBusy||d.status!=="available";$("update-check").disabled=updateBusy;
+    show("update-install",d.status==="staged");
+    if(d.status==="staged")put("update-command","systemctl --user stop wiregauge.service\nwiregauge update-apply "+d.available+" --confirm\nsystemctl --user start wiregauge.service");
+}
+async function updateStatus(){if(updateBusy)return;try{renderUpdate(await request("api/update"))}catch(e){put("update-result",e.message)}}
+async function updateAction(stage){
+    if(updateBusy)return;
+    if(stage&&(!updateData?.available||!window.confirm("¿Descargar y verificar WireGauge "+updateData.available+"? No se instalará todavía.")))return;
+    updateBusy=true;$("update-stage").disabled=true;$("update-check").disabled=true;
+    put("update-result",stage?"Descargando y verificando firma y SHA-256…":"Consultando el canal estable…");
+    try{const d=await request(stage?"api/update/stage":"api/update/check",stage?{version:updateData.available,confirm:true}:{});updateBusy=false;renderUpdate(d)}
+    catch(e){updateBusy=false;put("update-result",e.message);$("update-check").disabled=false;$("update-stage").disabled=updateData?.status!=="available"}
+}
+$("update-check").addEventListener("click",()=>updateAction(false));$("update-stage").addEventListener("click",()=>updateAction(true));
 poll();setInterval(poll,1500);

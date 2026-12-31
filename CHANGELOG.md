@@ -1,4 +1,9 @@
 # Changelog
+
+## 0.3.2 — 2026-12-31
+- Centro de actualizaciones manual en Ajustes: canal GitHub estable, verificación Ed25519 y SHA-256, preparación explícita de paquete completo y actualización/rollback atómicos mediante CLI independiente.
+- Sin publicación o clave de confianza no se descargan paquetes. No se sustituye SQLite ni el helper privilegiado.
+
 ## 0.3.1 — 2026-12-31
 - Atlas VPN de ancho completo: mapa cartográfico, retícula, marcadores de país y leyenda diferenciada para última IP verificada y destino. Selección por mapa o teclado, diseño claro/oscuro y reflujo móvil.
 - El instalador reconoce daemons antiguos que usan una carpeta de historial con otro nombre. Espera la liberación real del bloqueo sin eliminar historial o archivos de sesión; aborta con explicación si no se libera.

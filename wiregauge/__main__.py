@@ -163,9 +163,17 @@ def main():
     o=sub.add_parser("open",help="Abrir el panel");o.add_argument("--gtk",action="store_true",help="Ventana alternativa GTK4 (explícita, sin navegador)")
     c=sub.add_parser("capture",help="Activar captura por proceso");c.add_argument("--interface")
     sub.add_parser("status",help="Ver estado del servicio")
+    u=sub.add_parser("update-apply",help="Aplicar paquete verificado con el servicio detenido");u.add_argument("version");u.add_argument("--confirm",action="store_true")
+    r=sub.add_parser("update-rollback",help="Restaurar instalación anterior con el servicio detenido");r.add_argument("--confirm",action="store_true")
     args=p.parse_args()
     if os.geteuid()==0:p.error("Ejecuta WireGauge como usuario normal, no root.")
-    if args.action=="serve":serve(args)
+    if args.action in ("update-apply","update-rollback"):
+        from .updates import apply_or_rollback,UpdateError
+        if not args.confirm:p.error("Debes confirmar la operación explícitamente con --confirm.")
+        try: apply_or_rollback(getattr(args,"version",None),rollback=args.action=="update-rollback")
+        except (UpdateError,OSError) as e: p.error(str(e))
+        print("Intercambio completado. Reinicia WireGauge; el historial no se modificó.")
+    elif args.action=="serve":serve(args)
     elif args.action=="capture":capture(args)
     elif args.action=="status":
         d=session()

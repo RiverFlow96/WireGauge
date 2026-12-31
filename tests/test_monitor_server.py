@@ -30,7 +30,7 @@ class ServerTests(unittest.TestCase):
     def assert_http(self,code,func):
         with self.assertRaises(error.HTTPError) as context:func()
         self.assertEqual(context.exception.code,code)
-    def test_health(self):self.assertEqual(json.loads(self.get("api/health")[0]),{"ok":True,"version":"0.3.1"})
+    def test_health(self):self.assertEqual(json.loads(self.get("api/health")[0]),{"ok":True,"version":"0.3.2"})
     def test_state_real_delta(self):
         self.raw={"eth0":raw(120,240),"tun0":raw(600,800)};self.monitor.sample(now=102)
         data=json.loads(self.get("api/state")[0])
@@ -79,3 +79,8 @@ class ServerTests(unittest.TestCase):
         self.assertIn("error",self.post("api/diagnostics",{}))
     def test_ip_not_looked_up_on_poll(self):
         self.assertEqual(json.loads(self.get("api/state")[0])["geo"],{})
+    def test_update_status_local_and_confirmation(self):
+        data=json.loads(self.get("api/update")[0])
+        self.assertEqual(data["current"],"0.3.2");self.assertEqual(data["status"],"idle")
+        self.assert_http(400,lambda:self.post("api/update/stage",{"version":"1.0.0","confirm":False}))
+        self.assert_http(403,lambda:self.post("api/update/check",{},{"Origin":"https://evil.test"}))

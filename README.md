@@ -110,3 +110,78 @@ sudo rm -f /usr/local/libexec/wiregauge-capture
 ```
 
 Ajusta las rutas si usas XDG_DATA_HOME o XDG_CONFIG_HOME personalizados. La alternativa `wiregauge open --gtk` es explícita, solo si tienes GTK4/WebKitGTK 6.0; tampoco abre un navegador externo.
+
+## Centro de actualizaciones 0.3.2
+
+**Ajustes → Actualizaciones → Buscar actualizaciones** consulta exclusivamente el canal estable de
+[RiverFlow96/WireGauge](https://github.com/RiverFlow96/WireGauge).
+No hay consulta en segundo plano, telemetría, autenticación GitHub ni consumo de IA.
+La publicación todavía no está habilitada: este ZIP es código fuente, no una release firmada.
+Sin publicación válida o clave pública local, el centro se bloquea explícitamente.
+
+El paquete de actualización incluye GUI Tauri, aplicación Python y colector Rust. Descarga solo
+tras confirmación, verifica firma Ed25519 sobre el manifiesto, plataforma/versión, tamaño y SHA-256,
+y rechaza redirecciones externas, archivos ajenos, duplicados, enlaces y rutas de escape.
+Lo guarda separado de las aplicaciones y datos en el directorio XDG `wiregauge-updates/vVERSION`.
+No ejecuta scripts de red. Un archivo ya preparado puede aplicarse aunque se cierre la sesión de GUI.
+
+Después de la descarga, cierra la ventana y detén el servicio (si fue instalado con `--background`).
+La aplicación se intercambia atómicamente con la copia nueva **solo si no hay bloqueo activo**.
+Si el servicio fue abierto manualmente y sigue activo, detenlo antes (el comando falla sin tocar
+la instalación en ese caso). Por ejemplo, para una release firmada hipotética v0.3.3:
+
+```bash
+systemctl --user stop wiregauge.service
+wiregauge update-apply 0.3.3 --confirm
+systemctl --user start wiregauge.service
+```
+
+El historial SQLite, configuración y helper privilegiado no se sustituyen. La aplicación anterior
+queda como `wiregauge-app.rollback` en XDG_DATA_HOME; conserva esa copia. Si falla la nueva versión,
+con la ventana cerrada y el servicio detenido:
+
+```bash
+wiregauge update-rollback --confirm
+systemctl --user start wiregauge.service
+```
+
+Rollback intercambia la copia anterior por la actual sin tocar datos. No es una migración de esquema
+SQLite; una release futura deberá mantener compatibilidad hacia atrás o documentar una migración
+separada. Antes de otra actualización, conserva/mueve la copia previa explícitamente. No se sustituye
+el helper root-owned automáticamente; si una versión lo requiere, debe documentar la instalación
+manual y solicitar autorización separada.
+
+### Habilitar publicaciones firmadas (mantenedor)
+1. Publicar el repositorio y compilar **los dos ejecutables** para cada arquitectura y entorno Linux
+compatible. Ejecutar pruebas completas y confirmar compatibilidad de datos y helper.
+2. Generar una clave Ed25519 offline, guardarla fuera de GitHub y del repositorio; distribuir la clave
+pública por un canal autenticado e independiente, verificando su huella con el propietario.
+```bash
+openssl genpkey -algorithm ED25519 -out /ruta/privada/wiregauge-signing.pem
+openssl pkey -in /ruta/privada/wiregauge-signing.pem -pubout -out wiregauge-update-public.pem
+openssl pkey -pubin -in wiregauge-update-public.pem -outform DER | sha256sum
+```
+3. Cada instalación debe instalar esa clave pública previamente verificada (no descargada del mismo
+canal cuya firma valida):
+```bash
+install -d -m 700 "${XDG_CONFIG_HOME:-$HOME/.config}/wiregauge"
+install -m 600 wiregauge-update-public.pem "${XDG_CONFIG_HOME:-$HOME/.config}/wiregauge/update-public.pem"
+```
+4. Crear los tres assets (ZIP binario, manifiesto JSON, firma SIG) para versión estable **mayor**,
+usando los ejecutables construidos para la versión exacta de código:
+```bash
+python3 tools/build_update_bundle.py \
+  --desktop desktop/target/release/wiregauge-desktop \
+  --collector native/target/release/wiregauge-collector \
+  --key /ruta/privada/wiregauge-signing.pem --output /ruta/releases
+```
+5. Subir los tres assets a una release estable con etiqueta exacta `vX.Y.Z`. No publicar la clave
+privada ni incluir el helper root-owned. Las releases pueden validarse sin acceso a la clave privada.
+Si cambia la clave, provisionar la nueva por el mismo canal independiente.
+
+Referencias: [firmas del updater Tauri](https://v2.tauri.app/plugin/updater/),
+[GitHub Releases API](https://docs.github.com/en/rest/releases/releases),
+[GitHub Release Assets API](https://docs.github.com/en/rest/releases/assets).
+Las pruebas offline cubren firmas reales con clave temporal, manipulación, límites, archivo ZIP,
+confirmación, aplicación/rollback atómicos en un árbol ficticio y preservación de datos. No se ha
+probado una publicación real ni actualización del servicio Tauri en Wayland.

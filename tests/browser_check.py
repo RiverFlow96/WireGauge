@@ -53,7 +53,7 @@ def main():
                 page.set_viewport_size({"width":1400,"height":900})
                 page.get_by_role("button",name="Historial",exact=True).click();page.wait_for_function("document.querySelectorAll('#history-body tr').length===30")
                 page.locator("#history-days").select_option("7");page.wait_for_function("document.querySelectorAll('#history-body tr').length===7")
-                page.get_by_role("button",name="Ajustes",exact=True).click();page.locator("#theme").select_option("light");page.locator("#budget").fill("25");page.get_by_role("button",name="Guardar ajustes").click();page.wait_for_function("document.documentElement.dataset.theme==='light'")
+                page.get_by_role("button",name="Ajustes",exact=True).click();page.wait_for_function("document.querySelector('#update-current').textContent==='0.3.2'");assert page.locator("#update-stage").is_disabled();page.screenshot(path="test-artifacts/settings-updates-fixture.png",full_page=True);page.locator("#theme").select_option("light");page.locator("#budget").fill("25");page.get_by_role("button",name="Guardar ajustes").click();page.wait_for_function("document.documentElement.dataset.theme==='light'")
                 assert store.config()["budget_gb"]==25
                 page.get_by_role("button",name="Vista general",exact=True).click()
                 page.screenshot(path="test-artifacts/light-fixture.png",full_page=True)

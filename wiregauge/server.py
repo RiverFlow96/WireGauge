@@ -9,6 +9,7 @@ from urllib.parse import urlsplit,parse_qs
 from .core import local_connections
 from .monitor import Monitor
 from .vpn import Proton
+from .updates import Updates, UpdateError
 
 STATIC=Path(__file__).parent/"static"
 MAX_BODY=1_048_576
@@ -16,6 +17,7 @@ MAX_BODY=1_048_576
 def handler_for(monitor,token):
     base="/"+token+"/"
     proton=Proton()
+    updates=Updates()
     class Handler(BaseHTTPRequestHandler):
         server_version="WireGauge/0.3"
         def log_message(self,*args): pass
@@ -54,8 +56,9 @@ def handler_for(monitor,token):
             parts=urlsplit(self.path); route=parts.path[len(base):]; q=parse_qs(parts.query)
             try:
                 if route=="api/state": self.send(monitor.state())
+                elif route=="api/update":self.send(updates.status())
                 elif route=="api/vpn": self.send(proton.status())
-                elif route=="api/health": self.send({"ok":True,"version":"0.3.1"})
+                elif route=="api/health": self.send({"ok":True,"version":"0.3.2"})
                 elif route=="api/connections":
                     rows,error=local_connections(); self.send({"rows":rows,"error":error})
                 elif route=="api/apps":
@@ -88,6 +91,8 @@ def handler_for(monitor,token):
                 if not isinstance(data,dict):raise ValueError("Objeto requerido")
                 route=urlsplit(self.path).path[len(base):]
                 if route=="api/config":self.send(monitor.configure(data))
+                elif route=="api/update/check":self.send(updates.check())
+                elif route=="api/update/stage":self.send(updates.stage(data.get("version"),data.get("confirm")))
                 elif route=="api/geo":self.send(monitor.lookup())
                 elif route=="api/diagnostics":self.send(monitor.diagnostics())
                 elif route=="api/vpn/connect":
@@ -105,7 +110,7 @@ def handler_for(monitor,token):
                         self.send_error(403);return
                     monitor.ingest(data);self.send({"ok":True})
                 else:self.send_error(404)
-            except (ValueError,TypeError,KeyError,AttributeError,OverflowError) as e:
+            except (ValueError,TypeError,KeyError,AttributeError,OverflowError,UpdateError,OSError) as e:
                 self.send({"error":str(e)[:300]},status=400)
     return Handler
 

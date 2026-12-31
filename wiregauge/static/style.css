@@ -87,3 +87,12 @@ body{font-family:"IBM Plex Sans","Noto Sans",ui-sans-serif,system-ui,sans-serif;
 @media(max-width:760px){.map-card{padding:15px}.atlas-head{align-items:flex-start}.atlas-head h2{font-size:18px}.atlas-summary{grid-template-columns:1fr}.atlas-readout+.atlas-readout{border-left:0;border-top:1px solid var(--border)}.atlas-readout{padding:12px 14px}.atlas-source{margin-left:0;width:100%}.vpn-control-layout{grid-template-columns:1fr;gap:18px}.atlas-coordinate,.atlas-ocean{display:none}}
 @media(max-width:420px){.atlas-head{flex-wrap:wrap;gap:10px}.vpn-actions{grid-template-columns:1fr}.atlas-readout strong{font-size:18px}.atlas-key{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.country-shape{transition:none}}
+
+/* Update center: explicit version and trust status before download. */
+.update-center .update-versions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.update-versions>div{display:flex;flex-direction:column;gap:6px;border:1px solid var(--border);padding:14px;border-radius:10px}
+.update-versions strong{font-size:24px;font-variant-numeric:tabular-nums}
+.update-versions small{color:var(--muted);font-size:12px}
+.update-center .form-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.update-center pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;padding:12px;border:1px solid var(--border);border-radius:8px}
+@media(max-width:420px){.update-center .update-versions{grid-template-columns:1fr}}
