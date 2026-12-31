@@ -203,7 +203,8 @@ function renderUpdate(d){
     show("update-plan",hasEstimate);
     if(hasEstimate){
         let text="Descarga: "+bytes(d.download_bytes)+" · Reutilización: "+bytes(d.reuse_bytes||0);
-        if(d.changed_files?.length)text+=" · "+d.changed_files.length+" archivo(s) modificado(s)";
+        if(d.changed_files?.length)text+=" · "+d.changed_files.length+" archivo(s) modificado(s): "+d.changed_files.join(", ");
+        if(Number.isInteger(d.changed_blocks))text+=" · "+d.changed_blocks+" bloque(s) faltante(s)";
         if(d.full_required)text+=" · Se requiere confirmación de descarga completa";
         put("update-plan",text);
     }

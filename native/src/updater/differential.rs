@@ -179,6 +179,21 @@ mod tests{
         assert_eq!(fs::read(dest.join("wiregauge-backend")).unwrap(),b"changed");
         assert_eq!(fs::read(rollback.join("wiregauge-backend")).unwrap(),b"wiregauge-backend");
     }
+    #[test]fn all_source_files_changed_requires_explicit_full_consent(){
+        let temp=tempfile::tempdir().unwrap();let dest=temp.path().join("wiregauge-app");existing(&dest);
+        for n in REQUIRED{fs::write(dest.join(n),b"old").unwrap();}
+        let raw=fixture_manifest();let(key,sig)=signed(&raw,temp.path());
+        let p=plan_source(raw,sig,&key,"99.0.0","x86_64",&dest,None).unwrap();
+        assert_eq!(p.download,p.total);assert_eq!(p.changed.len(),3);assert_eq!(p.result("99.0.0")["full_required"],true);
+        assert!(stage_source(&p,&key,&dest,&temp.path().join("updates"),"99.0.0","x86_64",false,|_,_|panic!("must not download")).is_err());
+        let mut fetched=0;
+        stage_source(&p,&key,&dest,&temp.path().join("updates"),"99.0.0","x86_64",true,|url,_|{
+            fetched+=1;
+            if url.ends_with(".file.wiregauge-backend"){Ok(b"changed".to_vec())}
+            else{Ok(url.rsplit(".file.").next().unwrap().as_bytes().to_vec())}
+        }).unwrap();
+        assert_eq!(fetched,3);
+    }
     #[test]fn tampered_base_stage_and_manifest_fail_closed(){
         let temp=tempfile::tempdir().unwrap();let dest=temp.path().join("wiregauge-app");existing(&dest);
         let root=temp.path().join("updates");let raw=fixture_manifest();let(key,sig)=signed(&raw,temp.path());
@@ -261,14 +276,14 @@ fn scan_image(file:&mut File)->Result<ImageBase>{
 #[derive(Clone)]
 pub(super) struct ImagePlan{
     raw:Vec<u8>,signature:Vec<u8>,manifest:ImageManifest,base:ImageBase,
-    pub download:usize,reused:usize,
+    pub download:usize,reused:usize,missing_blocks:usize,
 }
 impl ImagePlan{
     pub fn result(&self,target:&str)->Value{
         json!({"status":"available","mode":"appimage_delta","available":target,"latest":target,
             "message":"AppImage diferencial verificada. Se reutilizarán los bloques locales iguales y solo se descargarán los bloques faltantes.",
             "download_bytes":self.download,"reuse_bytes":self.manifest.size-self.download,
-            "local_reuse_bytes":self.reused,"changed_files":[],"full_required":self.reused==0})
+            "local_reuse_bytes":self.reused,"changed_files":[],"changed_blocks":self.missing_blocks,"total_blocks":self.manifest.blocks.len(),"full_required":self.reused==0})
     }
 }
 pub(super) fn plan_image(raw:Vec<u8>,sig:Vec<u8>,key:&Path,target:&str,machine:&str,path:&Path,assets:Option<&[Value]>)->Result<ImagePlan>{
@@ -282,7 +297,8 @@ pub(super) fn plan_image(raw:Vec<u8>,sig:Vec<u8>,key:&Path,target:&str,machine:&
         if base.blocks.contains_key(&(b.sha256.clone(),b.size)){reused+=b.size}
         else if missing.insert(&b.sha256){download+=b.size}
     }
-    Ok(ImagePlan{raw,signature:sig,manifest:m,base,download,reused})
+    let missing_blocks=missing.len();
+    Ok(ImagePlan{raw,signature:sig,manifest:m,base,download,reused,missing_blocks})
 }
 pub(super) fn stage_image(plan:&ImagePlan,key:&Path,path:&Path,root:&Path,target:&str,machine:&str,allow_full:bool,mut download:impl FnMut(&str,usize)->Result<Vec<u8>>)->Result<(PathBuf,String)>{
     if plan.reused==0&&!allow_full{return fail("No hay bloques reutilizables. Confirma la descarga completa explícitamente.")}
@@ -347,6 +363,16 @@ mod image_tests{
             requests+=1;assert_eq!(size,BLOCK);assert!(url.ends_with(&hash(&after[BLOCK..BLOCK*2])));Ok(after[BLOCK..BLOCK*2].to_vec())
         }).unwrap();
         assert_eq!(requests,1);assert_eq!(sha,hash(&after));assert_eq!(fs::read(ready).unwrap(),after);assert_eq!(fs::read(path).unwrap(),before);
+    }
+    #[test]fn moved_and_repeated_blocks_reused_without_extra_download(){
+        let temp=tempfile::tempdir().unwrap();let path=temp.path().join("old.AppImage");let before=image(b'B');
+        let mut after=before[..BLOCK].to_vec();after.extend_from_slice(&before[BLOCK*2..]);after.extend_from_slice(&before[BLOCK..BLOCK*2]);after.extend_from_slice(&before[BLOCK*2..]);
+        write_file(&path,&before).unwrap();fs::set_permissions(&path,fs::Permissions::from_mode(0o700)).unwrap();
+        let raw=manifest(&after);let(key,sig)=signed(&raw,temp.path());
+        let p=plan_image(raw,sig,&key,"99.0.0","x86_64",&path,None).unwrap();
+        assert_eq!(p.download,0);assert_eq!(p.reused,after.len());assert_eq!(p.missing_blocks,0);
+        let (dest,_)=stage_image(&p,&key,&path,&temp.path().join("updates"),"99.0.0","x86_64",false,|_,_|panic!("must not download")).unwrap();
+        assert_eq!(fs::read(dest).unwrap(),after);
     }
     #[test]fn rejects_tampered_base_blocks_and_full_implicit(){
         let temp=tempfile::tempdir().unwrap();let path=temp.path().join("old.AppImage");let before=image(b'B');let after=image(b'X');
