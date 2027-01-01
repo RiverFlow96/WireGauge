@@ -5,7 +5,7 @@ const show=(id,yes)=>$(id).classList.toggle("hidden",!yes);
 const svgNS="http://www.w3.org/2000/svg";
 let startupSettled=()=>{};
 let state=null,currentView="dashboard",appRows=[],socketRows=[],daysRows=[],settingsLoaded=false,refreshing=false,lastIface="",appQuery=0,historyQuery=0,liveRange=120,lastPreferredRange=null,graphPaused=false,pausedSeries=null;
-const views={dashboard:"Vista general",applications:"Aplicaciones",interfaces:"Interfaces",connections:"Conexiones",history:"Historial","vpn-page":"VPN",settings:"Ajustes"};
+const views={dashboard:"Vista general",applications:"Aplicaciones",interfaces:"Interfaces",connections:"Conexiones",speedtest:"Prueba de velocidad",history:"Historial","vpn-page":"VPN",settings:"Ajustes"};
 const nf=new Intl.NumberFormat("es-ES",{maximumFractionDigits:2});
 function bytes(n){n=Math.max(0,Number(n)||0);const units=["B","KB","MB","GB","TB"];let i=0;while(n>=1000&&i<4){n/=1000;i++}return nf.format(n)+" "+units[i]}
 function speed(n){if(typeof n!=="number"||!Number.isFinite(n)||n<0)return "—";let i=0;const units=["B/s","KB/s","MB/s","GB/s","TB/s"];while(n>=1000&&i<4){n/=1000;i++}return nf.format(n)+" "+units[i]}
@@ -14,7 +14,7 @@ function element(tag,className,text){const e=document.createElement(tag);if(clas
 function svg(tag,attrs){const e=document.createElementNS(svgNS,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,String(v)));return e}
 async function request(route,body,signal){const options=body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)};if(signal)options.signal=signal;const r=await fetch(route,options);if(!r.ok){let problem;try{problem=await r.json()}catch{}throw new Error(problem?.error||"HTTP "+r.status)}const d=await r.json();if(d?.error&&route==="api/config")throw new Error(d.error);return d}
 function toast(s){put("toast",s);show("toast",true);clearTimeout(toast.timer);toast.timer=setTimeout(()=>show("toast",false),3500)}
-function setView(v){if(!views[v])return;currentView=v;document.querySelectorAll(".view").forEach(e=>e.classList.toggle("selected",e.id===v));document.querySelectorAll(".nav").forEach(e=>{e.classList.toggle("active",e.dataset.view===v);e.setAttribute("aria-current",e.dataset.view===v?"page":"false")});put("crumb",views[v]);if(v==="connections")loadConnections();if(v==="history")loadHistory();if(v==="applications")loadApps();if(v==="settings"){syncSettings();updateStatus()}if(v==="vpn-page")loadVpn();window.scrollTo(0,0)}
+function setView(v){if(!views[v])return;currentView=v;document.querySelectorAll(".view").forEach(e=>e.classList.toggle("selected",e.id===v));document.querySelectorAll(".nav").forEach(e=>{e.classList.toggle("active",e.dataset.view===v);e.setAttribute("aria-current",e.dataset.view===v?"page":"false")});put("crumb",views[v]);if(v==="connections")loadConnections();if(v==="history")loadHistory();if(v==="applications")loadApps();if(v==="settings"){syncSettings();updateStatus()}if(v==="vpn-page")loadVpn();if(v==="speedtest")refreshSpeedTest();window.scrollTo(0,0)}
 document.querySelectorAll("[data-view],[data-jump]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view||b.dataset.jump)));
 function syncOptions(select,list,selected,recommended){const options=[["auto","Automática"+(recommended?" · "+(list.find(x=>x.name===recommended)?.display_name||recommended):"")],...list.filter(i=>i.kind!=="loopback").map(i=>[i.name,(i.display_name||i.name)+" · "+({wifi:"Wi-Fi",ethernet:"Ethernet",tunnel:"Túnel",virtual:"Virtual"}[i.kind]||i.kind)])];if(selected!=="auto"&&!options.some(x=>x[0]===selected))options.push([selected,selected+" (no disponible)"]);const key=JSON.stringify(options);if(select.dataset.options!==key){select.replaceChildren(...options.map(([value,label])=>{const o=element("option","",label);o.value=value;return o}));select.dataset.options=key}select.value=selected}
 function syncSettings(){if(!state)return;const c=state.config;syncOptions($("setting-iface"),state.interfaces||[],c.interface,state.recommended);$("budget").value=c.budget_gb;$("warning").value=c.warning;$("theme").value=c.theme;$("startup-animation").checked=c.startup_animation!==false;$("motion").value=c.motion||"system";$("accent").value=c.accent||"radar";$("accent-swatch").dataset.preset=$("accent").value;$("density").value=c.density||"comfortable";$("live-range").value=String(c.live_range||120);settingsLoaded=true}
@@ -297,3 +297,80 @@ function createStartupGate(startupRadar,rootPrefs){
 }
 startupSettled=createStartupGate($("startup-radar"),document.documentElement.dataset);
 poll();setInterval(poll,1500);
+
+
+// Speed test is user-initiated; the backend owns the run so navigation does not restart it.
+let speedState=null,speedRequest=false,speedTimer=0,speedRevision=0;
+const speedPhases={idle:"Lista",latency:"Midiendo latencia",download:"Descargando",upload:"Subiendo",
+    completed:"Completada",failed:"Prueba incompleta",cancelled:"Cancelada"};
+const speedStages=["latency","download","upload"];
+function renderSpeedTest(data){
+    if(!data||!Object.hasOwn(speedPhases,data.phase))return;
+    speedState=data;
+    const running=data.running===true;
+    put("speed-phase",data.cancel_requested&&running?"Cancelando":speedPhases[data.phase]);
+    put("speed-down",speed(data.download_bytes_per_s));put("speed-up",speed(data.upload_bytes_per_s));
+    const ms=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0?nf.format(v)+" ms":"—";
+    put("speed-latency",ms(data.latency_ms));put("speed-jitter",ms(data.jitter_ms));
+    put("speed-down-sample",data.download_sample_bytes!=null?"Muestra: "+bytes(data.download_sample_bytes):"Sin medir");
+    put("speed-up-sample",data.upload_sample_bytes!=null?"Muestra: "+bytes(data.upload_sample_bytes):"Sin medir");
+    put("speed-payload",data.id?bytes(data.scheduled_payload_bytes)+" / "+bytes(data.max_payload_bytes):"—");
+    let message=data.cancel_requested&&running?"Cancelando al finalizar la solicitud HTTPS en curso…":
+        data.phase==="completed"?"Prueba completada. Resultados de las últimas muestras válidas.":
+        data.phase==="failed"?(data.error||"No fue posible finalizar la prueba.") :
+        data.phase==="cancelled"?"Prueba cancelada. Los resultados parciales siguen visibles.":
+        data.phase==="idle"?"Selecciona un modo para empezar.":"Midiendo la ruta de salida de tu sistema…";
+    if($("speed-status").textContent!==message)put("speed-status",message);
+    const active=speedStages.indexOf(data.phase);
+    document.querySelectorAll("[data-speed-stage]").forEach((el,index)=>{
+        const done=data.phase==="completed" || (active>=0&&index<active) ||
+            (index===0&&data.latency_ms!=null) || (index===1&&data.download_bytes_per_s!=null&&data.phase!=="download") ||
+            (index===2&&data.upload_bytes_per_s!=null&&data.phase==="completed");
+        el.classList.toggle("complete",done);
+        el.classList.toggle("active",running&&index===active);
+        if(running&&index===active)el.setAttribute("aria-current","step");else el.removeAttribute("aria-current");
+    });
+    $("speed-start").disabled=running||speedRequest;
+    $("speed-cancel").disabled=!running||data.cancel_requested||speedRequest;
+    $("speed-mode").disabled=running||speedRequest;
+}
+function scheduleSpeedTest(){
+    clearTimeout(speedTimer);
+    // Continue observing a run even if the user switches to the dashboard.
+    if(currentView==="speedtest"||speedState?.running)speedTimer=setTimeout(refreshSpeedTest,speedState?.running?700:3500);
+}
+async function refreshSpeedTest(){
+    if(speedRequest)return;
+    speedRequest=true;const revision=++speedRevision;
+    const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),5000);
+    try{
+        const data=await request("api/speedtest",undefined,abort.signal);
+        if(revision===speedRevision){speedRequest=false;renderSpeedTest(data)}
+    }catch{
+        if(revision===speedRevision)put("speed-status","No se pudo consultar la medición. Reintentando…");
+    }finally{
+        clearTimeout(timeout);
+        if(revision===speedRevision){speedRequest=false;scheduleSpeedTest()}
+    }
+}
+async function speedAction(cancel){
+    if(speedRequest||!speedState||(!cancel&&speedState?.running)||(cancel&&!speedState?.running))return;
+    speedRequest=true;const revision=++speedRevision;clearTimeout(speedTimer);
+    $("speed-start").disabled=true;$("speed-cancel").disabled=true;$("speed-mode").disabled=true;
+    const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),5000);
+    try{
+        const data=await request(cancel?"api/speedtest/cancel":"api/speedtest/start",
+            cancel?{id:speedState.id}:{mode:$("speed-mode").value,confirm:true},abort.signal);
+        if(revision===speedRevision){speedRequest=false;renderSpeedTest(data)}
+    }catch(e){
+        if(revision===speedRevision){put("speed-status",e.message);toast(e.message)}
+    }finally{
+        clearTimeout(timeout);
+        if(revision===speedRevision){speedRequest=false;void refreshSpeedTest()}
+    }
+}
+$("speed-mode").addEventListener("change",()=>put("speed-budget",$("speed-mode").value==="full"?
+    "Hasta 27,85 MB de carga útil, más sobrecarga. Las muestras aumentan según la velocidad.":
+    "Hasta 2,4 MB de datos de prueba, más sobrecarga de red. Usa muestras mayores solo si la conexión es rápida."));
+$("speed-start").addEventListener("click",()=>speedAction(false));
+$("speed-cancel").addEventListener("click",()=>speedAction(true));

@@ -68,6 +68,13 @@ def main():
             assert isinstance(get("api/connections")["rows"],list)
             assert get("api/update")["installer_mode"] is True or get("api/update")["trusted_key"] is False
             assert isinstance(get("api/vpn")["available"],bool)
+            speed=get("api/speedtest")
+            assert speed["phase"]=="idle" and not speed["running"] and speed["download_bytes_per_s"] is None
+            status(400,lambda:post("api/speedtest/start",{"mode":"quick"}))
+            status(400,lambda:post("api/speedtest/start",{"mode":"quick","confirm":True,"url":"http://127.0.0.1"}))
+            status(400,lambda:post("api/speedtest/cancel",{"id":123}))
+            status(403,lambda:post("api/speedtest/start",{"mode":"quick","confirm":True},{"Origin":"https://evil.example"}))
+            assert get("api/speedtest")["phase"]=="idle"  # no real network measurements in CI
             status(400,lambda:post("api/config",{"live_range":90}))
             status(400,lambda:post("api/config",{"startup_animation":1}))
             status(413,lambda:post("api/config",{"extra":"a"*1_048_577}))
