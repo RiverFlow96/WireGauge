@@ -15,6 +15,7 @@ fn secret_eq(presented:&str,expected:&str)->bool{
 }
 pub struct Api{
  pub monitor:Arc<Mutex<Monitor>>,pub capture:CaptureManager,
+ speedtest:crate::speedtest::SpeedTest,
  token:String,capture_token:String,host:String,
  pub stop:AtomicBool,proton_busy:AtomicBool,update:Mutex<Value>,update_busy:AtomicBool,geo_busy:AtomicBool,
  #[cfg(target_os="linux")]source_update:Option<Mutex<crate::updater::DesktopUpdater>>,
@@ -25,7 +26,7 @@ fn secret()->Result<String,String>{
 }
 impl Api{
  pub fn new(monitor:Arc<Mutex<Monitor>>,port:u16)->Result<Self,String>{
-  Ok(Self{capture:CaptureManager::new(monitor.clone()),monitor,token:secret()?,capture_token:secret()?,host:format!("127.0.0.1:{port}"),stop:AtomicBool::new(false),proton_busy:AtomicBool::new(false),update:Mutex::new(operations::update_status()),update_busy:AtomicBool::new(false),geo_busy:AtomicBool::new(false),
+  Ok(Self{capture:CaptureManager::new(monitor.clone()),monitor,speedtest:Default::default(),token:secret()?,capture_token:secret()?,host:format!("127.0.0.1:{port}"),stop:AtomicBool::new(false),proton_busy:AtomicBool::new(false),update:Mutex::new(operations::update_status()),update_busy:AtomicBool::new(false),geo_busy:AtomicBool::new(false),
    #[cfg(target_os="linux")]source_update:crate::updater::DesktopUpdater::detect().map(Mutex::new)})
  }
  fn update_status(&self)->Result<Value,String>{
@@ -79,6 +80,7 @@ impl Api{
     },
     "api/vpn"=>Ok(Reply::json(200,json!({"available":operations::proton_available(),"supported":cfg!(target_os="linux"),"busy":self.proton_busy.load(Ordering::Acquire)}))),
     "api/update"=>Ok(Reply::json(200,self.update_status()?)),
+    "api/speedtest"=>Ok(Reply::json(200,self.speedtest.status()?)),
     "api/connections"=>{let(rows,error)=crate::connections::local_connections(300);Ok(Reply::json(200,json!({"rows":rows,"error":error})))},
     "api/apps"|"api/export-apps"=>{let p=param(&query,"period").unwrap_or("today");if !["today","month","all"].contains(&p){return Err("Periodo inválido".into())}
       if cfg!(target_os="windows"){return if route=="api/apps"{Ok(Reply::json(200,json!([])))}else{Err("Atribución de bytes por proceso no disponible en Windows.".into())}}
@@ -127,6 +129,8 @@ impl Api{
     "api/capture/start"=>self.capture.start(),
     "api/capture/stop"=>self.capture.stop(),
     "api/ingest"=>{if cfg!(target_os="windows"){Err("Atribución de bytes por proceso no disponible en Windows.".into())}else{self.monitor.lock().map_err(|_|"Monitor no disponible")?.ingest(&data)?;Ok(json!({"ok":true}))}},
+    "api/speedtest/start"=>self.speedtest.start(&data),
+    "api/speedtest/cancel"=>self.speedtest.cancel(&data),
     "api/update/check"=>self.update_check(),
     "api/update/stage"=>self.update_stage(&data),
     _=>return Ok(Reply::json(404,json!({"error":"No encontrado"}))),

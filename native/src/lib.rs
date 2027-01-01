@@ -98,6 +98,7 @@ pub use implementation::{counters,network_info};
 
 #[cfg(target_os="windows")]#[path="platform/windows_connections.rs"]pub mod connections;
 #[cfg(feature="backend")]pub mod server;
+#[cfg(feature="backend")]pub mod speedtest;
 #[cfg(feature="backend")]pub mod capture;
 
 #[cfg(all(feature="backend",target_os="linux"))]pub mod updater;
