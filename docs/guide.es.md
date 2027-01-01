@@ -1,4 +1,4 @@
-# WireGauge 0.5 — Guía en español
+# WireGauge — Guía en español
 
 [README principal](../README.md) · [Cambios](../CHANGELOG.md) · [Revisión de seguridad](security-review-0.5.md) · [Guía histórica 0.4](legacy-0.4-guide.es.md)
 
@@ -78,6 +78,20 @@ En Hyprland necesitas un agente gráfico Polkit activo para captura Linux, por
 ejemplo `hyprpolkitagent`. Si el sistema no permite diálogo, no ejecutes WireGauge
 con sudo; el monitoreo agregado funciona sin captura. Cerrar la ventana de un
 servicio persistente no detiene el servicio.
+
+## Prueba de velocidad (0.8.0, candidato)
+
+Abre **Velocidad**, elige Ahorro (hasta 2,4 MB de carga útil) o Ampliada (hasta 27,85 MB) e inicia la prueba.
+Los valores de descarga y subida son bytes/s decimales: carga útil completada dividida por el tiempo total del
+HTTPS. La latencia es la mediana de cinco solicitudes pequeñas tras una de calentamiento, y su variación es la
+media de las diferencias absolutas entre muestras consecutivas. No es un ping ICMP ni una prueba multihilo
+de velocidad máxima contratada. Las muestras aumentan de tamaño hasta durar lo suficiente o agotar el límite.
+
+Los datos programados son un máximo de carga útil solicitada, no bytes de interfaz efectivamente consumidos;
+hay sobrecarga TLS/HTTP y las solicitudes fallidas pueden transferir menos. Se conserva la última medición en
+memoria del servicio, sin nuevo almacenamiento persistente. La cancelación se aplica entre solicitudes acotadas;
+los resultados parciales quedan disponibles. El servidor es Cloudflare (ve la IP pública de salida), y las subidas
+son bytes aleatorios sintéticos. No se cambia la interfaz, VPN ni firewall, y nunca se inicia automáticamente.
 
 ## Integración con Waybar / Hyprland
 

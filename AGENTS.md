@@ -8,3 +8,4 @@
 - Ejecutar `cargo test --locked --manifest-path native/Cargo.toml --features backend`, smoke real `python tests/native_backend_check.py native/target/debug/wiregauge-backend`, pruebas Node de atlas/personalización y auditoría de ambos locks antes de publicar. Verificar el instalador en cada SO; un cross-check no equivale a ejecutar Windows.
 - Actualizar changelog y versión coherente al entregar cambios visibles. Describir limitaciones/requisitos en README y guía. No publicar binarios sin verificar ambos paquetes. Release manual no equivale a código firmado.
 - Mantener todos los tags/releases anteriores. No modificar kill switch ni conectar VPN automáticamente.
+- Las pruebas de velocidad requieren consentimiento explícito, límites de datos y tiempo, endpoints HTTPS fijos y carga sintética; nunca lanzar mediciones al iniciar o durante las pruebas CI.

@@ -9,7 +9,7 @@
 A native, local-first network monitor for Linux and Windows.
 Real bandwidth, local data history, process visibility and VPN insights, powered by Rust.
 
-**[Source v0.7.0 (development)](CHANGELOG.md)** · **[Latest published v0.5.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.5.0)** · **[Linux / Windows](#download)** · **[MIT](LICENSE)**
+**[Source v0.8.0 (development)](CHANGELOG.md)** · **[Latest published v0.5.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.5.0)** · **[Linux / Windows](#download)** · **[MIT](LICENSE)**
 
 [Features](#features) · [Download](#download) · [Architecture](#architecture) · [Security](#privacy-and-security) · [Guía en español](docs/guide.es.md)
 
@@ -18,6 +18,19 @@ Real bandwidth, local data history, process visibility and VPN insights, powered
 ![WireGauge logo and dashboard example rendered from the real interface using representative synthetic data](docs/media/wiregauge-overview.png)
 
 <sub>Product preview from the v0.4 dashboard with synthetic telemetry; the layout is retained in the Rust migration. Not a live connection or a native Windows screenshot.</sub>
+
+## On-demand speed test (development)
+
+The Speed test view measures HTTPS download and upload goodput (decimal B/s, KB/s and MB/s), median HTTP latency
+and latency variation. Choose **Data saver** (up to 2.4 MB of scheduled payload) or **Extended** (up to 27.85 MB),
+plus protocol overhead. Samples increase adaptively, only one test can run at a time, and cancellation stops between
+bounded requests. Results are estimates of single-connection HTTPS performance, not an ISP line-rate guarantee;
+the currently selected monitoring interface does not bind the test to that interface.
+
+Tests use [Cloudflare's documented speed-test endpoints](https://github.com/cloudflare/speedtest/blob/main/README.md).
+Cloudflare sees the network's public egress IP. Uploads contain only random synthetic bytes; no files, credentials,
+or telemetry are sent. WireGauge does not run a test at startup, change the system's VPN, or store test results
+in its history database. The operating system chooses the route. Test traffic may appear in normal traffic accounting.
 
 ## Why WireGauge?
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 — en desarrollo
+- Prueba de velocidad nativa de descarga, subida, latencia HTTP mediana y variación de latencia. Dos modos con carga útil máxima de 2,4 MB y 27,85 MB, adaptativos y cancelables; las mediciones son bajo demanda, sin subir archivos personales.
+- Nueva vista con resultados en bytes/s y tamaños de muestra, progreso y errores explícitos. El monitor sigue disponible durante las pruebas; ruta del sistema sin modificar VPN ni firewall.
+
 ## 0.7.0 — en desarrollo
 - Velocidades en bytes por segundo con prefijos decimales en panel, gráfica, aplicaciones, velocidad nominal de enlace y Waybar. Las preferencias de bits antiguas se normalizan sin modificar contadores, historial ni CSV.
 - Actualizaciones Linux diferenciales por archivo: manifiesto Ed25519 v2 firmado, tamaño/SHA-256 por componente, reutilización verificada, descarga solo de archivos distintos, staging privado y swap/rollback atómico sin sustituir datos ni helper.
