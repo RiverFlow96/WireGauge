@@ -9,7 +9,7 @@ aplicación instalada.
 
 ## Descargar
 
-En [Releases](https://github.com/RiverFlow96/WireGauge/releases), busca el AppImage
+En [la release 0.8.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.8.0), descarga el AppImage
 Linux x86-64 o instalador NSIS Windows x86-64 de la misma versión y su archivo
 `SHA256SUMS`. Los binarios se publican únicamente tras compilar y probar ambos
 sistemas en sus runners nativos; si solo hay código fuente, la release binaria aún
@@ -18,14 +18,14 @@ no está disponible.
 Linux:
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
-chmod +x WireGauge-v0.5.0-linux-x86_64.AppImage
-./WireGauge-v0.5.0-linux-x86_64.AppImage
+chmod +x WireGauge-v0.8.0-linux-x86_64.AppImage
+./WireGauge-v0.8.0-linux-x86_64.AppImage
 ```
 Si no hay FUSE, prueba `--appimage-extract-and-run`. AppImage no instala el servicio
 persistente ni el helper privilegiado.
 
 Windows 10/11 x86-64: verifica el hash con
-`Get-FileHash .\WireGauge-v0.5.0-windows-x86_64-setup.exe -Algorithm SHA256`,
+`Get-FileHash .\WireGauge-v0.8.0-windows-x86_64-setup.exe -Algorithm SHA256`,
 compáralo con SHA256SUMS e instala en la cuenta de usuario. WebView2 puede requerir
 el bootstrapper oficial de Microsoft. No se declara firma de código Authenticode;
 la aparición de una advertencia de reputación depende de Windows. El hash
@@ -79,7 +79,7 @@ ejemplo `hyprpolkitagent`. Si el sistema no permite diálogo, no ejecutes WireGa
 con sudo; el monitoreo agregado funciona sin captura. Cerrar la ventana de un
 servicio persistente no detiene el servicio.
 
-## Prueba de velocidad (0.8.0, candidato)
+## Prueba de velocidad (0.8.0)
 
 Abre **Velocidad**, elige Ahorro (hasta 2,4 MB de carga útil) o Ampliada (hasta 27,85 MB) e inicia la prueba.
 Los valores de descarga y subida son bytes/s decimales: carga útil completada dividida por el tiempo total del
@@ -95,7 +95,7 @@ son bytes aleatorios sintéticos. No se cambia la interfaz, VPN ni firewall, y n
 
 ## Integración con Waybar / Hyprland
 
-La rama de desarrollo 0.6.0 tiene un módulo de Waybar propio. No es una ventana
+La versión 0.8.0 incluye un módulo de Waybar propio. No es una ventana
 flotante y no necesita abrir WireGauge. Puedes incorporarlo a tu barra
 existente siguiendo la [guía de Waybar](waybar.md), con un ejemplo JSONC y CSS.
 Los valores de velocidad proceden del kernel o del colector ya activo; el
@@ -112,11 +112,11 @@ salvo que el usuario decida expresamente eliminar la carpeta de datos.
 
 ## Actualización de releases
 
-**Candidato 0.7.0:** el nuevo botón calcula y descarga solo archivos o bloques
+**Versión 0.8.0:** el nuevo botón calcula y descarga solo archivos o bloques
 modificados cuando el release dispone de assets diferenciales firmados y una
 clave pública independiente. Consulta [Actualizaciones diferenciales](differential-updates.md)
 para el protocolo, bootstrap, confirmación explícita de descarga completa y
-publicación segura. Las instrucciones siguientes incluyen la compatibilidad
+publicación segura. La publicación 0.8.0 no contiene assets diferenciales firmados; sus dos instaladores son manuales. Las instrucciones siguientes incluyen la compatibilidad
 con el ZIP completo legado.
 
 Ajustes → Actualizaciones consulta manualmente el canal estable de GitHub.
@@ -129,7 +129,7 @@ o el instalador fuente. Cierra la app anterior y, si existe el servicio:
 ```bash
 systemctl --user stop wiregauge.service
 ```
-No elimines SQLite ni los directorios de historial. En la rama 0.5.1 se muestra
+No elimines SQLite ni los directorios de historial. En la versión 0.8.0 se muestra
 la última versión publicada tanto si coincide como si hay una nueva, y se ofrece
 descarga manual alternativa cuando no existe paquete fuente firmado. El paquete
 fuente sigue exigiendo firma y clave independientemente provisionada.
