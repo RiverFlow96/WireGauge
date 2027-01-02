@@ -1,23 +1,24 @@
 # Changelog
 
-## 0.8.0 — en desarrollo
+## 0.8.0 — 2027-01-02
+- [Release publicada](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.8.0): AppImage Linux y NSIS Windows x86-64 con SHA256SUMS; pruebas nativas y auditoría verificadas en [CI 53075837391](https://github.com/RiverFlow96/WireGauge/actions/runs/53075837391). Instaladores manuales sin firma de código; los assets diferenciales firmados siguen pendientes.
 - Prueba de velocidad nativa de descarga, subida, latencia HTTP mediana y variación de latencia. Dos modos con carga útil máxima de 2,4 MB y 27,85 MB, adaptativos y cancelables; las mediciones son bajo demanda, sin subir archivos personales.
 - Nueva vista con resultados en bytes/s y tamaños de muestra, progreso y errores explícitos. El monitor sigue disponible durante las pruebas; ruta del sistema sin modificar VPN ni firewall.
 
-## 0.7.0 — en desarrollo
+## 0.7.0 — hito de desarrollo incluido en 0.8.0
 - Velocidades en bytes por segundo con prefijos decimales en panel, gráfica, aplicaciones, velocidad nominal de enlace y Waybar. Las preferencias de bits antiguas se normalizan sin modificar contadores, historial ni CSV.
 - Actualizaciones Linux diferenciales por archivo: manifiesto Ed25519 v2 firmado, tamaño/SHA-256 por componente, reutilización verificada, descarga solo de archivos distintos, staging privado y swap/rollback atómico sin sustituir datos ni helper.
 - AppImage diferencial por bloques de 1 MiB identificados por contenido. Verifica base, bloques y SHA-256 final; conserva la imagen original y nunca ejecuta ni reemplaza automáticamente el binario.
 - Ajustes muestra bytes previstos, reutilización y componentes o bloques faltantes; cualquier descarga completa necesita consentimiento adicional. Sin delta firmado/clave confiable se ofrece alternativa manual, no se baja el paquete completo en silencio.
 - Herramienta mantenedor para preparar assets diferenciales firmados después de verificar los paquetes nativos; no publica ni crea claves de producción. Windows NSIS permanece manual.
 
-## 0.6.0 — en desarrollo
+## 0.6.0 — hito de desarrollo incluido en 0.8.0
 - Animación de apertura sincronizada con el primer render del panel (o su error explícito); permanece al menos 1,5 s desde que se pinta, sin apagarse durante la espera del colector, y se puede omitir o reducir.
 - Integración nativa Linux con Waybar: comando `wiregauge waybar`, una sola línea JSON por consulta y tooltip con velocidad, interfaz, túneles y consumo diario observado.
 - Reutiliza el colector activo mediante una consulta privada y acotada; sin colector, mide dos snapshots del kernel sin abrir la aplicación, escribir SQLite o arrancar otro servicio. Datos desconocidos aparecen como tales.
 - Tema Radar de WireGauge en el módulo: superficie grafito, detalle lima, tipografía monoespaciada y bordes de estado/VPN, sin modificar el tema global. Configuración JSONC y CSS separadas para Hyprland/Waybar, sin editar la instalación o configuración del usuario. Sin dependencias nuevas, sin elevación, sin consultas externas ni consumo IA.
 
-## 0.5.1 — en desarrollo
+## 0.5.1 — hito de desarrollo incluido en 0.8.0
 - Los contadores de interfaz siguen registrándose si falla la consulta de metadatos; se muestra el estado parcial y se suspende atribución hasta recuperar la ruta. No se inventan túneles, direcciones ni velocidades.
 - Se rechazan muestras vacías o no monotónicas sin perder la referencia de contadores; el protocolo WG1 evita emitir cabeceras parciales por claves inválidas.
 - Índices SQLite por adaptador para consultas de historial, minutos y aplicaciones, conservando las tablas y datos anteriores.
