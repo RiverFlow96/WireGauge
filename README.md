@@ -9,7 +9,7 @@
 A native, local-first network monitor for Linux and Windows.
 Real bandwidth, local data history, process visibility and VPN insights, powered by Rust.
 
-**[Source v0.8.0 (development)](CHANGELOG.md)** · **[Latest published v0.5.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.5.0)** · **[Linux / Windows](#download)** · **[MIT](LICENSE)**
+**[Latest release v0.8.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.8.0)** · **[Changelog](CHANGELOG.md)** · **[Linux / Windows](#download)** · **[MIT](LICENSE)**
 
 [Features](#features) · [Download](#download) · [Architecture](#architecture) · [Security](#privacy-and-security) · [Guía en español](docs/guide.es.md)
 
@@ -19,7 +19,7 @@ Real bandwidth, local data history, process visibility and VPN insights, powered
 
 <sub>Product preview from the v0.4 dashboard with synthetic telemetry; the layout is retained in the Rust migration. Not a live connection or a native Windows screenshot.</sub>
 
-## On-demand speed test (development)
+## On-demand speed test
 
 The Speed test view measures HTTPS download and upload goodput (decimal B/s, KB/s and MB/s), median HTTP latency
 and latency variation. Choose **Data saver** (up to 2.4 MB of scheduled payload) or **Extended** (up to 27.85 MB),
@@ -54,25 +54,25 @@ no WireGauge account, cloud subscription, telemetry or AI usage.
 | **VPN atlas** | 176 offline countries, IP lookup, official Proton CLI connection request | Offline map and optional IP lookup; no VPN client control |
 | **Waybar** | Native one-shot JSON module: live interface rates, local tunnel status and observed daily bytes when the collector is active | Not applicable |
 | **Personalization** | Light/dark, four accents, two densities, chart interval, optional animated logo startup | Same |
-| **Updates** | Candidate v0.7: signed per-file source updates and content-addressed AppImage block reconstruction, with explicit full-download consent and an independent trusted key | Manual NSIS release download and checksum; no automatic trusted binary update |
+| **Updates** | Signed per-file source updates and content-addressed AppImage block reconstruction, requiring signed release assets and an independent trusted key; v0.8.0 installers are manual | Manual NSIS release download and checksum; no automatic trusted binary update |
 
 Data is observed per interface, not summed across physical interfaces and VPN
-tunnels. The v0.5.1 development branch keeps real interface counters recording if metadata temporarily fails; it shows a partial state and suspends process attribution until route metadata recovers. Windows uses native IP Helper API (`GetIfTable2`, `GetAdaptersAddresses`,
+tunnels. WireGauge keeps real interface counters recording if metadata temporarily fails; it shows a partial state and suspends process attribution until route metadata recovers. Windows uses native IP Helper API (`GetIfTable2`, `GetAdaptersAddresses`,
 `GetBestInterfaceEx`, TCP/UDP owner tables); Linux uses kernel counters, sysfs,
 getifaddrs and procfs. Missing metadata/capabilities are shown explicitly.
 
-## Differential updates (development)
+## Differential updates
 
-The v0.7.0 candidate calculates downloads before confirmation. A source-install
+The v0.8.0 implementation calculates downloads before confirmation. A source-install
 update downloads only changed managed files; an immutable AppImage can be
 reconstructed from verified local and missing 1 MiB blocks. Both require
 independently trusted Ed25519 signed release assets. Full download never occurs
 as a silent fallback. Existing v0.5 installations need one manual bootstrap;
-Windows NSIS remains a manual channel. See the [differential update guide](docs/differential-updates.md).
+the published v0.8.0 contains only manual installers and SHA256SUMS (not signed differential assets). Windows NSIS remains a manual channel. See the [differential update guide](docs/differential-updates.md).
 
 ## Linux Waybar / Hyprland
 
-The native development version 0.6.0 supports a Waybar custom module rather
+WireGauge v0.8.0 includes a Waybar custom module rather
 than a floating window. Run `~/.local/bin/wiregauge waybar` after a source
 installation, or build the standalone read-only backend as described in the
 [Waybar setup guide](docs/waybar.md). The module can run while WireGauge's window
@@ -87,15 +87,13 @@ modify your existing desktop.
 
 Releases: **[github.com/RiverFlow96/WireGauge/releases](https://github.com/RiverFlow96/WireGauge/releases)**.
 
-The v0.5 native build workflow produces these x86-64 assets. They appear in the
-release only after both native runners compile, test and verify their packages;
-a source tag alone does not mean binary assets are available.
+The [v0.8.0 release](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.8.0) contains both x86-64 packages and checksums. The [native CI run](https://github.com/RiverFlow96/WireGauge/actions/runs/53075837391) compiled, tested and verified both packages.
 
 | System | Release asset | Requirements |
 | --- | --- | --- |
-| Linux | `WireGauge-v0.5.0-linux-x86_64.AppImage` | x86-64 Linux desktop, compatible glibc/WebKitGTK runtime; FUSE or extraction mode |
-| Windows | `WireGauge-v0.5.0-windows-x86_64-setup.exe` | x86-64 Windows 10/11, Microsoft Edge WebView2 (bootstrapper included by installer configuration) |
-| Both | `SHA256SUMS` | Verify download integrity |
+| Linux | [AppImage 0.8.0](https://github.com/RiverFlow96/WireGauge/releases/download/v0.8.0/WireGauge-v0.8.0-linux-x86_64.AppImage) | x86-64 Linux desktop, compatible glibc/WebKitGTK runtime; FUSE or extraction mode |
+| Windows | [NSIS setup 0.8.0](https://github.com/RiverFlow96/WireGauge/releases/download/v0.8.0/WireGauge-v0.8.0-windows-x86_64-setup.exe) | x86-64 Windows 10/11, Microsoft Edge WebView2 (bootstrapper included by installer configuration) |
+| Both | [SHA256SUMS](https://github.com/RiverFlow96/WireGauge/releases/download/v0.8.0/SHA256SUMS) | Verify download integrity |
 
 The checksums are **not code-signing certificates**. No Windows Authenticode or
 Linux signed binary trust is claimed. The installer is intended for the current
@@ -106,9 +104,9 @@ asset against `SHA256SUMS` before opening it.
 
 The legacy Python source updater looks only for a signed manifest, signature and
 source-install archive. It cannot discover the v0.5.0 AppImage/NSIS as an
-applicable update. Use the official v0.5.0 release once, or build the native
+applicable update. Use the current official v0.8.0 release once, or build the native
 source installer. Stop the old user service and close its window first.
-Do not delete your legacy SQLite database. The v0.5.1 development updater
+Do not delete your legacy SQLite database. The current updater
 shows the actual latest stable version, and when a newer verified-listing
 installer and SHA256SUMS exist, offers them as a manual option. This does not
 make unsigned binaries trusted or executable automatically.
@@ -117,8 +115,8 @@ make unsigned binaries trusted or executable automatically.
 
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
-chmod +x WireGauge-v0.5.0-linux-x86_64.AppImage
-./WireGauge-v0.5.0-linux-x86_64.AppImage
+chmod +x WireGauge-v0.8.0-linux-x86_64.AppImage
+./WireGauge-v0.8.0-linux-x86_64.AppImage
 ```
 
 If FUSE is unavailable, try `--appimage-extract-and-run`. The native window owns
@@ -130,7 +128,7 @@ AppImage does not install the privileged helper or a persistent system service.
 Download the NSIS `setup.exe` from the release. In PowerShell:
 
 ```powershell
-Get-FileHash .\WireGauge-v0.5.0-windows-x86_64-setup.exe -Algorithm SHA256
+Get-FileHash .\WireGauge-v0.8.0-windows-x86_64-setup.exe -Algorithm SHA256
 ```
 
 Compare it with the corresponding `SHA256SUMS` entry, then run the installer.
@@ -242,6 +240,7 @@ See the security review for the exact locally verified and pending platform test
 
 | Version | Milestone |
 | --- | --- |
+| [0.8.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.8.0) | Native accounting hardening, Waybar, bytes/s, differential update preparation and speed test |
 | [0.5.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.5.0) | Rust native backend, Windows platform and dual native packages |
 | [0.4.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.4.0) | Startup radar and persistent dashboard personalization |
 | [0.3.2](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.3.2) | Signed whole-app update center and rollback |
