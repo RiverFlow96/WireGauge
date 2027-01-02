@@ -1,8 +1,6 @@
-# Actualizaciones diferenciales — WireGauge 0.7.0 (candidato)
+# Actualizaciones diferenciales — WireGauge 0.8.0
 
-**Estado:** implementación en desarrollo; no es una nueva release publicada.
-Las versiones antiguas (incluida 0.5.0) no conocen este protocolo. Es necesaria
-una instalación inicial manual de la versión compatible cuando esté publicada.
+**Estado:** implementación incluida en WireGauge 0.8.0. La [release publicada](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.8.0) contiene instaladores manuales y SHA256SUMS, no assets diferenciales firmados. Las versiones antiguas (incluida 0.5.0) no conocen este protocolo; se requiere instalación inicial manual de 0.8.0 y una publicación posterior con assets firmados para preparar actualización diferencial.
 La firma del canal, descrita a continuación, requiere una clave de confianza
 provisionada independientemente. WireGauge nunca descarga ni instala una clave
 pública de confianza desde el propio canal que pretende autenticar.
@@ -101,7 +99,7 @@ mantenedor puede preparar los assets Linux de la misma versión con:
 python3 tools/build_differential_release.py \
   --backend native/target/release/wiregauge-backend \
   --desktop desktop/target/release/wiregauge-desktop \
-  --appimage dist/WireGauge-v0.7.0-linux-x86_64.AppImage \
+  --appimage dist/WireGauge-v0.8.0-linux-x86_64.AppImage \
   --sha256sums dist/SHA256SUMS \
   --key /ruta/privada/wiregauge-signing.pem \
   --output /ruta/assets-diferenciales
