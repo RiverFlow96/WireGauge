@@ -1,0 +1,35 @@
+name: Native release contract
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-release-contract.yml'
+      - '.github/workflows/native-packages.yml'
+      - 'packaging/publish_native_release.sh'
+      - 'packaging/verify_native_release.py'
+      - 'tests/test_native_release.py'
+  pull_request:
+    paths:
+      - '.github/workflows/native-release-contract.yml'
+      - '.github/workflows/native-packages.yml'
+      - 'packaging/publish_native_release.sh'
+      - 'packaging/verify_native_release.py'
+      - 'tests/test_native_release.py'
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: bash -n packaging/publish_native_release.sh
+      - run: python -m unittest discover -s tests -p test_native_release.py

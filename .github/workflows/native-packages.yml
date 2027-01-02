@@ -227,6 +227,8 @@ jobs:
           pattern: wiregauge-native-*
           path: dist
           merge-multiple: true
+      - name: Test release verification and idempotence offline
+        run: python -m unittest discover -s tests -p test_native_release.py
       - name: Verify both and generate combined SHA256SUMS
         id: check
         shell: bash
@@ -279,35 +281,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.verified.outputs.version }}
           TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          [[ "$TAG" == "v$VERSION" ]]
-          (cd dist && sha256sum -c SHA256SUMS)
-          files=("dist/WireGauge-v$VERSION-linux-x86_64.AppImage" "dist/WireGauge-v$VERSION-windows-x86_64-setup.exe" "dist/SHA256SUMS")
-          if gh release view "$TAG" --json isDraft --jq '.isDraft' >/tmp/wg-existing-release.txt 2>/dev/null; then
-            # An already-public release is not changed automatically. A failed
-            # draft publication remains inspectable instead of exposing half a release.
-            [[ $(cat /tmp/wg-existing-release.txt) == true ]] || { echo 'Release already public; no assets changed.' >&2; exit 1; }
-            gh release upload "$TAG" "${files[@]}"
-          else
-            printf 'Native Linux (AppImage) and Windows (current-user NSIS) x86_64 packages.\n\nSHA-256 checksums are included for integrity; these files are not code-signed and do not enable automatic trusted updates.\n' > /tmp/wg-release-notes.txt
-            gh release create "$TAG" --draft --verify-tag --title "WireGauge $TAG" --notes-file /tmp/wg-release-notes.txt "${files[@]}"
-          fi
-          # Only make the release visible after GitHub confirms all three
-          # assets exist with the same sizes (and digest if the API provides it).
-          gh release view "$TAG" --json assets,isDraft > /tmp/wg-draft-assets.json
-          python - "${files[@]}" <<'PY_CHECK'
-          import hashlib,json,sys
-          from pathlib import Path
-          release=json.load(open("/tmp/wg-draft-assets.json"))
-          assert release["isDraft"] is True
-          assets={a["name"]:a for a in release["assets"]}
-          for name in sys.argv[1:]:
-              p=Path(name)
-              asset=assets[p.name]
-              assert asset["size"]==p.stat().st_size, p.name
-              if asset.get("digest"):
-                  with p.open("rb") as f: expected=hashlib.file_digest(f,"sha256").hexdigest()
-                  assert asset["digest"]=="sha256:"+expected, p.name
-          PY_CHECK
-          gh release edit "$TAG" --draft=false
+        run: bash packaging/publish_native_release.sh
