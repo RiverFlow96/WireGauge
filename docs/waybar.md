@@ -1,7 +1,6 @@
 # WireGauge en Waybar (Hyprland / Wayland)
 
-Esta integración forma parte del candidato de código 0.6.0. La release pública
-0.5.0 no tiene todavía el comando. No modifica tu configuración existente ni
+Esta integración está incluida en la [release 0.8.0](https://github.com/RiverFlow96/WireGauge/releases/tag/v0.8.0). La release pública 0.5.0 no contiene el comando. No modifica tu configuración existente ni
 instala un servicio. Usa el módulo custom de Waybar conforme a su
 [documentación oficial](https://github.com/Alexays/Waybar/blob/master/man/waybar-custom.5.scd).
 
@@ -29,12 +28,12 @@ install -Dm755 native/target/release/wiregauge-backend ~/.local/bin/wiregauge-wa
 Si utilizas este ejecutable independiente, usa el nombre
 `wiregauge-waybar` en el campo `exec` del ejemplo.
 
-Para un futuro AppImage **0.6.0 o posterior**, después de verificar el checksum
+Para el AppImage **0.8.0 o posterior**, después de verificar el checksum
 del release, también puedes extraer su binario nativo (el AppImage 0.5.0
 no contiene el comando). En un directorio de trabajo vacío:
 
 ```bash
-/path/to/WireGauge-v0.6.0-linux-x86_64.AppImage --appimage-extract
+/path/to/WireGauge-v0.8.0-linux-x86_64.AppImage --appimage-extract
 install -Dm755 squashfs-root/usr/bin/wiregauge-backend ~/.local/bin/wiregauge-waybar
 ```
 
